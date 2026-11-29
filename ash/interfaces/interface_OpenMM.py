@@ -1338,19 +1338,41 @@ class OpenMMTheory:
         return centerforce
     
     #e.g. for steered MD
-    def add_custom_centroidbond_force(self,host_indices, guest_indices, forceconstant=1.0, r0=0.0):
-        print(f"Adding CustomCentroidBondForce between centroid of host {host_indices}  and centroid of guest {guest_indices} ")
-        print(f"Forceconstant : {forceconstant} kcal/mol/Å^2")
-        import openmm
-        force = openmm.CustomCentroidBondForce(2, "0.5*k*(distance(g1,g2)-r0)^2")
-        force.addPerBondParameter('k')
-        force.addGlobalParameter('r0', r0*openmm.unit.angstroms)
-        force.addGroup(host_indices) 
-        force.addGroup(guest_indices) 
-        force.addBond([0,1],[forceconstant * openmm.unit.kilocalories_per_mole / openmm.unit.angstroms ** 2])
-        self.system.addForce(force)
-        print("Added force")
-        return force
+    def add_custom_centroidbond_force(self, host_indices, guest_indices, forceconstant=1.0, r0=0.0):
+            print(f"Adding CustomCentroidBondForce between centroid of host {host_indices}  and centroid of guest {guest_indices} ")
+            print(f"Forceconstant : {forceconstant} kcal/mol/Å^2")
+            import openmm
+
+            def _group_weights(indices):
+                total_mass = sum(
+                    self.system.getParticleMass(idx).value_in_unit(openmm.unit.dalton)
+                    for idx in indices
+                )
+                if total_mass == 0.0:
+                    return [1.0] * len(indices)
+                return None
+
+            force = openmm.CustomCentroidBondForce(2, "0.5*k*(distance(g1,g2)-r0)^2")
+            force.addPerBondParameter('k')
+            force.addGlobalParameter('r0', r0 * openmm.unit.angstroms)
+
+            host_weights = _group_weights(host_indices)
+            guest_weights = _group_weights(guest_indices)
+
+            if host_weights is not None:
+                force.addGroup(host_indices, host_weights)
+            else:
+                force.addGroup(host_indices)
+
+            if guest_weights is not None:
+                force.addGroup(guest_indices, guest_weights)
+            else:
+                force.addGroup(guest_indices)
+
+            force.addBond([0, 1], [forceconstant * openmm.unit.kilocalories_per_mole / openmm.unit.angstroms ** 2])
+            self.system.addForce(force)
+            print("Added force")
+            return force
 
 
     # Alternative version of a Flatbottom center force on small-molecule w.r.t. rest-of-system
