@@ -233,7 +233,7 @@ def write_mrcc_input(mrccinput,charge,mult,elems,coords,numcores,Grad=False,keep
             inpfile.write("iface=cfour") #Activates CFour interface (just means that MRCC will read in fort.55 and fort.56 files)
 
         for m in mrccinput.split('\n'):
-            if 'core' in m:
+            if 'core=' in m:
                 print("Warning: ignoring user-defined core option. Using frozen_core_option instead")
             else:
                 inpfile.write(str(m)+'\n')
