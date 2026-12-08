@@ -2808,8 +2808,6 @@ class PySCFTheory:
                 ashexit()
             else:
                 qm_elems = elems
-
-
         #Setting number of electrons for system (used by load_chkfile etc)
         self.num_electrons  = int(nucchargelist(qm_elems) - charge)
         if self.printlevel >= 1:
@@ -2972,6 +2970,14 @@ class PySCFTheory:
         #############################################################
         #RUNNING
         #############################################################
+        #What elemlist to use. If qm_elems provided then QM/MM job, otherwise use elems list
+        if qm_elems is None:
+            if elems is None:
+                print("No elems provided")
+                ashexit()
+            else:
+                qm_elems = elems
+
 
         #####################
         #SCF STEP
