@@ -11,15 +11,14 @@ def test_numerical_gradients():
     H2O=Fragment(coordsstring=coords, charge=0, mult=1)
     
     #Defining ORCA-related variables
-    orcasimpleinput="! BP86 def2-SVP def2/J extremescf defgrid3"
-    ORCAcalc = ORCATheory(orcasimpleinput=orcasimpleinput)
+    pyscf_object = PySCFTheory(basis="def2-SVP", scf_type="RHF", printlevel=0, conv_tol=1.e-10)
     
-    numerical_1point = NumGradclass (theory=ORCAcalc,npoint=1,printlevel=3)
-    numerical_2point = NumGradclass (theory=ORCAcalc,npoint=2,printlevel=3)
-    numerical_4point = NumGradclass (theory=ORCAcalc,npoint=4,printlevel=3)
+    numerical_1point = NumGradclass (theory=pyscf_object,npoint=1,printlevel=3)
+    numerical_2point = NumGradclass (theory=pyscf_object,npoint=2,printlevel=3)
+    numerical_4point = NumGradclass (theory=pyscf_object,npoint=4,printlevel=3)
     
     #get the analytical gradient as reference
-    result_analyt = Singlepoint(theory=ORCAcalc, fragment=H2O, Grad=True)
+    result_analyt = Singlepoint(theory=pyscf_object, fragment=H2O, Grad=True)
     grad_analyt = result_analyt.gradient
     
     result_1point = Singlepoint(theory=numerical_1point, fragment=H2O, Grad=True)
