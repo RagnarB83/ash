@@ -3963,19 +3963,19 @@ end
             elif orbitals_option == "DLPNO-CCSD":
                 print("Warning: DLPNO-CCSD natural orbitals requested (things can go wrong).")
                 print("DLPNO-CCSD natural orbitals come from ASH diagonalization of density")
-                mofile,nat_occupations = ORCA_natorbsfile_from_density(natorbs.gbwfile,densityname="mdcip",
+                mofile,nat_occupations = get_ORCA_natorbsfile_from_density(natorbs.gbwfile,densityname="mdcip",
                     result_file="ORCA_DLPNOCCSD_nat_ASH", ORCA_version="6.0.0", change_from_UHF_to_ROHF=True)
                 natocc_print(nat_occupations,orbitals_option,nmin,nmax)
             elif orbitals_option =="CCSD" or orbitals_option =="QCISD" or orbitals_option =="CEPA/1" or orbitals_option =="CPF/1":
                 print("Warning: open-shell MDCI natural orbitals give 2 sets of natural orbitals")
                 print("Undesirable so we do diagonalization manually")
-                mofile,nat_occupations = ORCA_natorbsfile_from_density(natorbs.gbwfile,densityname="mdcip",
+                mofile,nat_occupations = get_ORCA_natorbsfile_from_density(natorbs.gbwfile,densityname="mdcip",
                     result_file=f"ORCA_MDCI{orbitals_option}_nat_ASH", ORCA_version="6.0.0", change_from_UHF_to_ROHF=True)
                 natocc_print(nat_occupations,orbitals_option,nmin,nmax)                
             elif orbitals_option == "CCSD(T)":
                 print("Warning: CCSD(T) natural orbitals requested (things can go wrong).")
                 print("Natural orbitals not directly available and have to be manually diagonalized from density")
-                mofile, nat_occupations = ORCA_natorbsfile_from_density(natorbs.gbwfile,densityname="autocipur",
+                mofile, nat_occupations = get_ORCA_natorbsfile_from_density(natorbs.gbwfile,densityname="autocipur",
                     result_file="ORCA_CCSD_T_nat_ASH", ORCA_version="6.0.0", change_from_UHF_to_ROHF=True)
                 natocc_print(nat_occupations,orbitals_option,nmin,nmax)
             else:
