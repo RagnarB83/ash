@@ -3086,14 +3086,15 @@ def orblocfind(outputfile, atomindex_strings=None, popthreshold=0.1):
     return alphalist, betalist
 
 #Reverse JSON to GBW
-def create_GBW_from_json_file(jsonfile, orcadir=None):
+def create_GBW_from_json_file(jsonfile, orcadir=None, label="copy"):
 
     orcafile_basename = jsonfile.split('.')[0]
     orcadir = check_ORCA_location(orcadir, modulename="create_GBW_from_json_file")
     print("Calling orca_2json to convert JSON-file to GBW-file")
     sp.call([orcadir+'/orca_2json', jsonfile, '-gbw'])
-
-    return f"{orcafile_basename}_copy.gbw"
+    os.rename(f"{orcafile_basename}_copy.gbw", f"{orcafile_basename}_{label}.gbw")
+    print("Renaming to :", f"{orcafile_basename}_{label}.gbw")
+    return f"{orcafile_basename}_{label}.gbw"
 
 #Using orca_2json to create JSON file from ORCA GBW file
 #Format options: json, bson, ubjson, msgpack
@@ -3370,6 +3371,57 @@ def grab_ORCA_wfn(data=None, jsonfile=None, density=None):
 
     return DM_AO,C,S, MO_occs, MO_energies, AO_basis, AO_order
 
+
+#Grab ORCA DMs from jsonfile or data-dictionary
+def grab_DM_from_data(data=None, density=None, spindensity=None):
+    print_line_with_mainheader("grab_DM_from_data")
+    if data == None:
+        print("data is needed")
+        ashexit()
+
+    if density == None:
+        print("Error: You must pick a density option")
+        print("Available densities in data object:")
+        for d in data["Densities"]:
+            print(d)
+        ashexit()
+
+    #Grab chosen density
+    DM_AO = np.array(data["Densities"][density])
+    #print("DM_AO:", DM_AO)
+    # Grab spin density
+    try:
+        SDM_AO = np.array(data["Densities"][spindensity])
+        #print("SDM_AO:", SDM_AO)
+    except:
+        SDM_AO=None
+    #Get the overlap
+    S = np.array(data["S-Matrix"])
+
+    return DM_AO,SDM_AO,S
+
+#Grab ORCA MOs from jsonfile or data-dictionary
+def grab_MOs_from_data(data=None):
+    print_line_with_mainheader("grab_MOs_from_data")
+    if data == None:
+        print("data is needed")
+        ashexit()
+
+    #Get the AO-basis
+    AO_basis = data["Atoms"]
+    AO_order = data["MolecularOrbitals"]["OrbitalLabels"]
+
+    #Grabbing C (MO coefficients)
+    mos = data["MolecularOrbitals"]["MOs"]
+    C = np.array([m["MOCoefficients"] for m in mos])
+    #Transposing C so that rows are AOs and columns are MOs
+    C = np.transpose(C)
+    print("Warning: matrix C was transposed so that rows are AOs and columns are MOs")
+    #MO energies and occupations
+    MO_energies = np.array([m["OrbitalEnergy"] for m in mos])
+    MO_occs = np.array([m["Occupancy"] for m in mos])
+
+    return C, MO_occs, MO_energies, AO_basis, AO_order
 
 #Function to prepare ORCA orbitals for another ORCA calculation
 #Mainly for getting natural orbitals
@@ -3910,20 +3962,20 @@ end
             #Special issues
             elif orbitals_option == "DLPNO-CCSD":
                 print("Warning: DLPNO-CCSD natural orbitals requested (things can go wrong).")
-                print("Due to ORCA bug, DLPNO-CCSD natural orbitals come from ASH diagonalization of density")
-                mofile,nat_occupations = new_ORCA_natorbsfile_from_density(natorbs.gbwfile,densityname="mdcip",
+                print("DLPNO-CCSD natural orbitals come from ASH diagonalization of density")
+                mofile,nat_occupations = ORCA_natorbsfile_from_density(natorbs.gbwfile,densityname="mdcip",
                     result_file="ORCA_DLPNOCCSD_nat_ASH", ORCA_version="6.0.0", change_from_UHF_to_ROHF=True)
                 natocc_print(nat_occupations,orbitals_option,nmin,nmax)
             elif orbitals_option =="CCSD" or orbitals_option =="QCISD" or orbitals_option =="CEPA/1" or orbitals_option =="CPF/1":
                 print("Warning: open-shell MDCI natural orbitals give 2 sets of natural orbitals")
                 print("Undesirable so we do diagonalization manually")
-                mofile,nat_occupations = new_ORCA_natorbsfile_from_density(natorbs.gbwfile,densityname="mdcip",
+                mofile,nat_occupations = ORCA_natorbsfile_from_density(natorbs.gbwfile,densityname="mdcip",
                     result_file=f"ORCA_MDCI{orbitals_option}_nat_ASH", ORCA_version="6.0.0", change_from_UHF_to_ROHF=True)
                 natocc_print(nat_occupations,orbitals_option,nmin,nmax)                
             elif orbitals_option == "CCSD(T)":
                 print("Warning: CCSD(T) natural orbitals requested (things can go wrong).")
                 print("Natural orbitals not directly available and have to be manually diagonalized from density")
-                mofile, nat_occupations = new_ORCA_natorbsfile_from_density(natorbs.gbwfile,densityname="autocipur",
+                mofile, nat_occupations = ORCA_natorbsfile_from_density(natorbs.gbwfile,densityname="autocipur",
                     result_file="ORCA_CCSD_T_nat_ASH", ORCA_version="6.0.0", change_from_UHF_to_ROHF=True)
                 natocc_print(nat_occupations,orbitals_option,nmin,nmax)
             else:
@@ -4130,7 +4182,7 @@ def create_ORCA_FCIDUMP(gbwfile, header_format="FCIDUMP", filename="FCIDUMP_ORCA
 
 # calculate_natorbs_from_density
 # Convenient function to get natural orbitals from any density even if ORCA did create the natural orbitals
-
+# Returns natural occupations and NO coefficients
 def calculate_ORCA_natorbs_from_density(gbwfile,densityname="mdcip"):
     from ash.functions.functions_elstructure import diagonalize_DM_AO
     #JSON file from GBW-file (NOTE: can be regular GBW-file even if we want the MDCI)
@@ -4141,50 +4193,105 @@ def calculate_ORCA_natorbs_from_density(gbwfile,densityname="mdcip"):
     return natorb, natocc
 
 # Get natural orbitals of any calculated density of an ORCA calculation
-# Convenient when ORCA natural orbital printing is buggy
-# NOTE: Not fully tested
-def new_ORCA_natorbsfile_from_density(gbwfile, densityname="mdcip", result_file="ORCA_ASH", ORCA_version="6.0.0",
-                                      change_from_UHF_to_ROHF=True):
+# Creates a GBW-file
+def get_ORCA_natorbsfile_from_density(gbwfile, densityname="mdcip", spindensityname="mdcir", result_file="ORCA_ASH", ORCA_version="7.0.0",
+                                      change_from_UHF_to_ROHF=True, label="nat"):
     from ash.functions.functions_elstructure import diagonalize_DM_AO
     #JSON file from GBW-file (NOTE: can be regular GBW-file even if we want the MDCI)
     jsonfile = create_ORCA_json_file(gbwfile, format="json", basis_set=True, mo_coeffs=True)
     #Read all molecular data from GBW
     mol_data = read_ORCA_json_file(jsonfile)
-    #Get Wfn data only
-    DM_AO,C,S, MO_occs, MO_energies, AO_basis, AO_order = grab_ORCA_wfn(jsonfile=jsonfile, density=densityname)
-    #Diagonalize to get natural orbitals
-    natorb, natocc = diagonalize_DM_AO(DM_AO, S)
 
-    print(f"Density {densityname} diagonalized by ASH")
-    print("Natural orbital occupations:", natocc)
-    natorb_transposed=natorb.T
-    #Loop over MOs and replace canonical MOs with NOs
-    print("len(natorb_transposed):", len(natorb_transposed))
-    new_mos_sublist=[]
-    for i in range(0,len(natocc)):
-        #Grabbing old MO (may be UHF)
-        oldmo = mol_data["MolecularOrbitals"]["MOs"][i]
-        #Creating new MO using natorb MO coeffs and occupations. Setting orb energy to 0.0
-        #Note: This will delete any beta information
-        newmo = {"MOCoefficients":list(natorb_transposed[i]), "Occupancy":natocc[i], "OrbitalEnergy":0.0,
-                    "OrbitalSymLabel":oldmo["OrbitalSymLabel"], "OrbitalSymmetry":oldmo["OrbitalSymmetry"]}   
-        new_mos_sublist.append(newmo)
+    # Get density matrix data
+    DM_AO, SDM_AO, S = grab_DM_from_data(data=mol_data, density=densityname, spindensity=spindensityname)
+    # Grab MO data and basis data (not needed)
+    # C, MO_occs, MO_energies, AO_basis, AO_order = grab_MOs_from_data(data=mol_data)
+    
+    ######################################
+    # Diagonalize to get natural orbitals
+    ######################################
+    # RHF/ROHF case
+    if mol_data["HFTyp"] == "RHF" or mol_data["HFTyp"] == "ROHF":
+        print("Single set HFTyp", mol_data["HFTyp"])
 
-    mol_data["MolecularOrbitals"]["MOs"] = new_mos_sublist
-    if change_from_UHF_to_ROHF is True:
-        print("Changing UHF to ROHF")
-        print("Skipping beta")
+        natorb, natocc = diagonalize_DM_AO(DM_AO, S)
+        print(f"Density {densityname} diagonalized by ASH")
+        print("Natural orbital occupations:", natocc)
+        natorb_transposed=natorb.T
+
+        #Loop over MOs and replace canonical MOs with NOs
+        new_mos_sublist=[]
+        for i in range(0,len(natocc)):
+            #Grabbing old MO (may be UHF)
+            oldmo = mol_data["MolecularOrbitals"]["MOs"][i]
+            #Creating new MO using natorb MO coeffs and occupations. Setting orb energy to 0.0. This will delete any beta information
+            newmo = {"MOCoefficients":[float(j) for j in natorb_transposed[i]], "Occupancy":float(natocc[i]), "OrbitalEnergy":0.0,
+                        "OrbitalSymLabel":oldmo["OrbitalSymLabel"], "OrbitalSymmetry":oldmo["OrbitalSymmetry"]}   
+            new_mos_sublist.append(newmo)
+        mol_data["MolecularOrbitals"]["MOs"] = new_mos_sublist
+    # UHF -> ROHF case
+    # i.e. change to a single set of NOs
+    elif mol_data["HFTyp"] == "UHF" and change_from_UHF_to_ROHF is True:
+        print("change_from_UHF_to_ROHF option is True. Changing UHF to ROHF")
+        natorb, natocc = diagonalize_DM_AO(DM_AO, S)
+        print(f"Density {densityname} diagonalized by ASH")
+        print("Natural orbital occupations:", natocc)
+        natorb_transposed=natorb.T
+        # Changing
         mol_data["HFTyp"] = "ROHF"
-        #Changing BF list from UHF to ROHF
-        mol_data["MolecularOrbitals"]["OrbitalLabels"] = mol_data["MolecularOrbitals"]["OrbitalLabels"][0:int(len(mol_data["MolecularOrbitals"]["OrbitalLabels"])/2)]
-        mol_data["Densities"] = "" #Removing densities
+        #Loop over MOs and replace canonical MOs with NOs
+        new_mos_sublist=[]
+        for i in range(0,len(natocc)):
+            #Grabbing old MO (may be UHF)
+            oldmo = mol_data["MolecularOrbitals"]["MOs"][i]
+            #Creating new MO using natorb MO coeffs and occupations. Setting orb energy to 0.0. This will delete any beta information
+            newmo = {"MOCoefficients":[float(j) for j in natorb_transposed[i]], "Occupancy":float(natocc[i]), "OrbitalEnergy":0.0,
+                        "OrbitalSymLabel":oldmo["OrbitalSymLabel"], "OrbitalSymmetry":oldmo["OrbitalSymmetry"]}   
+            new_mos_sublist.append(newmo)
+        mol_data["MolecularOrbitals"]["MOs"] = new_mos_sublist
+    # Pure UHF case
+    elif mol_data["HFTyp"] == "UHF" and change_from_UHF_to_ROHF is False:
+        print("Unrestricted double-set HFTyp", mol_data["HFTyp"])
+        # Defining DM_a and DM_b via DM and SDM
+        DM_a = 0.5*(DM_AO+SDM_AO)
+        DM_b = 0.5*(DM_AO-SDM_AO)
+        print("Doing alpha:")
+        natorb_a, natocc_a = diagonalize_DM_AO(DM_a, S)
+        print("Doing beta:")
+        natorb_b, natocc_b = diagonalize_DM_AO(DM_b, S)
+        natorb_a_T=natorb_a.T
+        natorb_b_T=natorb_b.T
+        print(f"Density {densityname} (alpha) diagonalized by ASH")
+        print(f"Density {densityname} (beta) diagonalized by ASH")
+        print("Natural orbital occupations (alpha):", natocc_a)
+        print("Natural orbital occupations (beta):", natocc_b)
 
+        #Loop over MOs and replace canonical MOs with NOs
+        new_mos_sublist=[]
+        for i in range(0,len(natocc_a)+len(natocc_b)):
+            #Grabbing old MO
+            oldmo = mol_data["MolecularOrbitals"]["MOs"][i]
+            # Defining new NO
+            if i < len(natocc_a):
+                new_natocc=natocc_a[i]
+                new_no=natorb_a_T[i]
+            elif i >= len(natocc_a):
+                ind = i-len(natocc_b)
+                new_natocc=natocc_b[ind]
+                new_no=natorb_b_T[ind]
+
+            #Creating new MO using natorb MO coeffs and occupations. Setting NO energy to 0.0.
+            newmo = {"MOCoefficients":[float(j) for j in new_no], "Occupancy":float(new_natocc), "OrbitalEnergy":0.0,
+                        "OrbitalSymLabel":oldmo["OrbitalSymLabel"], "OrbitalSymmetry":oldmo["OrbitalSymmetry"]}   
+            new_mos_sublist.append(newmo)
+
+        mol_data["MolecularOrbitals"]["MOs"] = new_mos_sublist
+    
+    # Write new JSON-file
     jsonfile = write_ORCA_json_file(mol_data,filename=f"{result_file}_mod.json", ORCA_version=ORCA_version)
     print("New JSON-file created:", jsonfile)
-    newgbwfile = create_GBW_from_json_file(jsonfile)
+    # Write new GBW-file
+    newgbwfile = create_GBW_from_json_file(jsonfile, label=label)
 
-    #orca_basename=jsonfile.split('.')[0:-1]
-    #print("orca_basename:", orca_basename)
-
-    return newgbwfile, natocc
+    return newgbwfile
 
