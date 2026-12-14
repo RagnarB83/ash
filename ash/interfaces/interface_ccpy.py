@@ -656,7 +656,7 @@ class ccpyTheory:
                     driver.run_ipccp3(method=ipccp3_method, state_index=self.states)
 
             else:
-                print("Error. Method not recognized")
+                print(f"Error. Method {self.method} not recognized. Valid methods are: {self.eom_methods}")
                 ashexit()
 
             # Reference energy
