@@ -3128,6 +3128,7 @@ def create_ORCA_json_file(file, orcadir=None, format="json", basis_set=True, mo_
     if one_el_integrals is True:
         print("Requesting printout of 1-electron integrals")
         one_el_integrals_line="\"1elIntegrals\": [\"H\",\"S\", \"T\", \"V\"],"
+        one_el_integrals_rel_line="\"1elIntegralsRel\": [\"H\",\"S\", \"T\", \"V\"],"
     if two_el_integrals is True:
         print("Requesting printout of 2-electron integrals")
         if two_el_integrals_type == "ALL":
@@ -3146,6 +3147,7 @@ def create_ORCA_json_file(file, orcadir=None, format="json", basis_set=True, mo_
 {mo_coeff_line}
 {basis_set_line}
 {one_el_integrals_line}
+{one_el_integrals_rel_line}
 {prop_1e_integrals_line}
 {two_el_integrals_line}
 {full_transform_integrals_line}

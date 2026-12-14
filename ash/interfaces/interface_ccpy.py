@@ -746,7 +746,7 @@ def load_orca_integrals(
     mo_coeff = np.array([m["MOCoefficients"] for m in mos])
     mo_coeff = np.transpose(mo_coeff)
     # Electrons
-    occupations = np.array([m["Occupancy"] for m in json_data["MolecularOrbitals"]["MOs"]])
+    occupations = np.array([float(m["Occupancy"]) for m in json_data["MolecularOrbitals"]["MOs"]])
     print("Occupations:", occupations)
     mo_energies = np.array([m["OrbitalEnergy"] for m in json_data["MolecularOrbitals"]["MOs"]])
     norbitals = len(occupations)
@@ -790,7 +790,13 @@ def load_orca_integrals(
             mo_energies = mo_energies[0:rohf_num_orbs]
 
     # 1-electron integrals
-    H = np.array(json_data["H-Matrix"])
+    # Load relativistic integrals if present, otherwise load non-relativistic integrals
+    if "H-MatrixRel" in json_data:
+        print("Found relativistic integrals. Using them")
+        H = np.array(json_data["H-MatrixRel"])
+    else:
+        print("Relativistic integrals not found. Using non-relativistic integrals")
+        H = np.array(json_data["H-Matrix"])
     # Perform AO-to-MO transformation
     e1int = np.einsum("pi,pq,qj->ij", mo_coeff, H, mo_coeff, optimize=True)
     # put integrals in Fortran order
