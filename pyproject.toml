@@ -24,3 +24,10 @@ where = ["."]
 include = ["ash*"]
 [tool.setuptools.package-data]
 "ash" = ["**/*"]
+
+#Pin pytest's rootdir to this repo. Without a [tool.pytest.ini_options] section
+#pytest searches parent directories for a config file, so a clone placed under a
+#directory that holds an unrelated pyproject.toml picks up that project's
+#testpaths instead of ASH's.
+[tool.pytest.ini_options]
+testpaths = ["ash/tests"]

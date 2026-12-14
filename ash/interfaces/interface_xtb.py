@@ -285,7 +285,7 @@ class xTBTheory:
     def cleanup_temp(self):
         if self.printlevel >= 2:
             print("Cleaning up old xTB temp files")
-        files=['xtbrestart','molden.input','wbo','xtbinput','pcharge','xtbtopo.mol']
+        files=['xtbrestart','molden.input','wbo','xtbinput','pcharge','pcgrad','xtbtopo.mol']
 
         for file in files:
             try:
@@ -1108,8 +1108,17 @@ def xtbpcgradientgrab(numatoms, file="pcgrad"):
     if len(values) == 3*numatoms:
         return np.array(values, dtype=float).reshape(numatoms, 3)
     # Otherwise (extra columns or fewer lines) read the first 3 columns line by line
+    lines = text.splitlines()
+    # A file holding more rows than point charges is not a format variation: it is a
+    # leftover pcgrad from an earlier calculation with a different number of point
+    # charges. Reading it would give a gradient silently belonging to another system.
+    if len(lines) > numatoms:
+        raise ValueError(
+            f"{file} contains {len(lines)} rows but {numatoms} point charges were used. "
+            f"This usually means a stale {file} from a previous calculation was left in "
+            f"the work directory. Remove it and rerun.")
     gradient = np.zeros((numatoms, 3))
-    for count,line in enumerate(text.splitlines()):
+    for count,line in enumerate(lines):
         val_x, val_y, val_z = line.split()[:3]
         gradient[count] = [float(val_x), float(val_y), float(val_z)]
     return gradient
