@@ -549,8 +549,6 @@ class ccpyTheory:
             #TODO: missing EOM-CCT3
             #TODO: missing Active-space IP-EOMCCSD
             #TODO: Grab EOM contributions
-            print("Method selected:", self.method)
-            print("self.eom_methods:", self.eom_methods)
             elif self.method in self.eom_methods:
                 #Configure options
                 left_method=None
