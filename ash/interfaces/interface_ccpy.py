@@ -1,6 +1,6 @@
 import time
 from ash.modules.module_coords import elematomnumbers, check_charge_mult
-from ash.functions.functions_general import ashexit, BC, print_time_rel,print_line_with_mainheader
+from ash.functions.functions_general import ashexit, BC, print_time_rel,print_line_with_mainheader,pygrep2
 from ash.functions.functions_parallel import check_OpenMPI
 from ash.interfaces.interface_ORCA import read_ORCA_json_file, read_ORCA_bson_file,read_ORCA_msgpack_file
 import numpy as np
@@ -376,8 +376,9 @@ class ccpyTheory:
             jsonfile = create_ORCA_json_file(self.orca_gbwfile, two_el_integrals=True, format=self.orca_jsonformat)
             print_time_rel(module_init_time, modulename='create json done', moduleindex=3)
             print("Loading integrals from JSON file")
+            print("Warning: assuming non-relativistic integrals present ORCA GBW file")
             system, hamiltonian, mo_coeff = load_orca_integrals(jsonfile, nfrozen=self.frozen_core_orbs, 
-                                                      dump_integrals=self.dump_integrals)
+                                                      dump_integrals=self.dump_integrals, relmethod=False)
             # Saving MO coefficients from ORCA
             self.orca_mo_coeff = mo_coeff
             print("Deleting JSON file")
@@ -391,6 +392,15 @@ class ccpyTheory:
             print("Now running ORCATheory object")
             self.orcatheoryobject.run(current_coords=current_coords, elems=qm_elems, charge=charge, mult=mult)
             print_time_rel(module_init_time, modulename='orcatheory run done', moduleindex=3)
+
+            # Checking for relativity in orca.out
+            rel_matches  = pygrep2("Relativistic Method", self.orcatheoryobject.filename+".out")
+            print("rel_matches:", rel_matches)
+            relmethod=False
+            if len(rel_matches) > 0:
+                print("Relativistic method found in ORCA output.")
+                relmethod=True
+
             # JSON-file create
             from ash.interfaces.interface_ORCA import create_ORCA_json_file
             print("Creating JSON file")
@@ -398,7 +408,7 @@ class ccpyTheory:
             print_time_rel(module_init_time, modulename='create json done', moduleindex=3)
             print("Loading integrals from JSON file")
             system, hamiltonian, mo_coeff = load_orca_integrals(jsonfile, nfrozen=self.frozen_core_orbs, 
-                                                      dump_integrals=self.dump_integrals)
+                                                      dump_integrals=self.dump_integrals, relmethod)
             print("Deleting JSON file")
             if self.delete_json is True:
                 os.remove(jsonfile)
@@ -711,7 +721,7 @@ class ccpyTheory:
 # TODO: add canonicalization ?
 def load_orca_integrals(
         jsonfile, nfrozen=0, ndelete=0, convert_UHF_to_ROHF=True, 
-        normal_ordered=True, dump_integrals=False, sorted=True):
+        normal_ordered=True, dump_integrals=False, sorted=True, relmethod=False):
 
     module_init_time=time.time()
     # import System
@@ -791,11 +801,11 @@ def load_orca_integrals(
 
     # 1-electron integrals
     # Load relativistic integrals if present, otherwise load non-relativistic integrals
-    if "H-MatrixRel" in json_data:
-        print("Found relativistic integrals. Using them")
+    if relmethod is True:
+        print("Assuming relativistic integrals present. Loading H-MatrixRel")
         H = np.array(json_data["H-MatrixRel"])
     else:
-        print("Relativistic integrals not found. Using non-relativistic integrals")
+        print("Nonrelativistic assumed. Loading H-Matrix")
         H = np.array(json_data["H-Matrix"])
     # Perform AO-to-MO transformation
     e1int = np.einsum("pi,pq,qj->ij", mo_coeff, H, mo_coeff, optimize=True)
