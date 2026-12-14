@@ -104,9 +104,12 @@ class ccpyTheory:
         # CIPSI-driven methods
         self.cipsi_methods=["eccc23", "eccc24", "cipsi-cc(p;q)"]
         # EOM methods
-        self.eom_methods=["eomccsd", "eomcc3", "eomccsdt", "eomccsdt(a)_star", 
-                          "creom23", "ipeom2", "ipeom3",
-                          "ipeomccsdta_star"]
+        self.eom_methods=["eomccsd", "eomcc2", "eomcc3", "eomccsdt", "eomccsdt_p", "eomccsdta" 
+                          "creom23", "eomcct3", "eomccp3", "eomccsdta_star",
+                          "cripcc23", "creacc23", "ipccp3", "eaccp3", "ipeomccsdta_star",
+                          "eaeomccsdta_star", "dipeomccsdta_star",
+                          "ipeom2", "ipeom3", "ipeom3_p","ipeomccsdt", "ipeomccsdt_p", "ipeomccsdta" 
+                           "eaeom2", "eaeom3", "eaeom3_p", "eaeomccsdt"]
         if self.method is None:
             print("No valid method selected")
             print("CCPy interface supports the following methods:")
@@ -546,7 +549,8 @@ class ccpyTheory:
             #TODO: missing EOM-CCT3
             #TODO: missing Active-space IP-EOMCCSD
             #TODO: Grab EOM contributions
-
+            print("Method selected:", self.method)
+            print("self.eom_methods:", self.eom_methods)
             elif self.method in self.eom_methods:
                 #Configure options
                 left_method=None
