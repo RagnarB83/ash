@@ -377,6 +377,7 @@ class ccpyTheory:
             print_time_rel(module_init_time, modulename='create json done', moduleindex=3)
             print("Loading integrals from JSON file")
             print("Warning: assuming non-relativistic integrals present ORCA GBW file")
+            print("If relativistic method was used this will not work.")
             system, hamiltonian, mo_coeff = load_orca_integrals(jsonfile, nfrozen=self.frozen_core_orbs, 
                                                       dump_integrals=self.dump_integrals, relmethod=False)
             # Saving MO coefficients from ORCA
@@ -408,7 +409,7 @@ class ccpyTheory:
             print_time_rel(module_init_time, modulename='create json done', moduleindex=3)
             print("Loading integrals from JSON file")
             system, hamiltonian, mo_coeff = load_orca_integrals(jsonfile, nfrozen=self.frozen_core_orbs, 
-                                                      dump_integrals=self.dump_integrals, relmethod)
+                                                      dump_integrals=self.dump_integrals, relmethod=relmethod)
             print("Deleting JSON file")
             if self.delete_json is True:
                 os.remove(jsonfile)
