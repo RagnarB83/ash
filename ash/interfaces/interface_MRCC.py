@@ -84,9 +84,11 @@ class MRCCTheory:
         print("MRCC uses default MRCC frozen core settings (not good for 3d metals)")
         #Frozen core settings
         FC_elems={'H':0,'He':0,'Li':0,'Be':0,'B':2,'C':2,'N':2,'O':2,'F':2,'Ne':2,
-        'Na':2,'Mg':2,'Al':10,'Si':10,'P':10,'S':10,'Cl':10,'Ar':10,
-        'K':10,'Ca':10,'Sc':10,'Ti':10,'V':10,'Cr':10,'Mn':10,'Fe':10,'Co':10,'Ni':10,'Cu':10,'Zn':10,
-        'Ga':18,'Ge':18,'As':18,'Se':18, 'Br':18, 'Kr':18}
+                        'Na':2,'Mg':2,'Al':10,'Si':10,'P':10,'S':10,'Cl':10,'Ar':10,
+                        'K':10,'Ca':10,'Sc':10,'Ti':10,'V':10,'Cr':10,'Mn':10,'Fe':10,
+                        'Co':10,'Ni':10,'Cu':10,'Zn':10, 'Ga':18,'Ge':18,'As':18,'Se':18, 'Br':18, 'Kr':18,
+                        'Rb':18, 'Sr':18, 'Y':28, 'Zr':28, 'Nb':28, 'Mo':28, 'Tc':28, 
+                        'Ru':28, 'Rh':28, 'Pd':28, 'Ag':28, 'Cd':28}
 
         if self.frozen_core_settings == None:
             print("Frozen core requested OFF. MRCC will run all-electron calculations")
