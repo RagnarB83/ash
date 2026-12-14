@@ -718,7 +718,7 @@ def load_orca_integrals(
     from ccpy.models.system import System
     from ccpy.models.integrals import getHamiltonian
     from ccpy.utilities.dumping import dumpIntegralstoPGFiles
-    from ccpy.energy.hf_energy import calc_hf_energy, calc_hf_frozen_core_energy
+    from ccpy.energy.hf_energy import calc_hf_frozen_core_energy
 
     if '.json' in jsonfile:
         json_data = read_ORCA_json_file(jsonfile)
@@ -847,8 +847,8 @@ def load_orca_integrals(
         mo_occupation=occupations)
 
     # Check that the HF energy calculated using the integrals matches the PySCF result
-    from ccpy.interfaces.pyscf_tools import get_hf_energy
-    hf_energy = get_hf_energy(e1int, e2int, system, notation="physics")
+    from ccpy.interfaces.pyscf_tools import calc_hf_energy
+    hf_energy = calc_hf_energy(e1int, e2int, system)
     print("hf_energy:", hf_energy)
     hf_energy += nuclear_repulsion
     print("hf_energy (with nuc_repuls):", hf_energy)
