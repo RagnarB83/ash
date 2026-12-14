@@ -397,7 +397,7 @@ class ccpyTheory:
             jsonfile = create_ORCA_json_file(self.orcatheoryobject.gbwfile, two_el_integrals=True, format=self.orca_jsonformat)
             print_time_rel(module_init_time, modulename='create json done', moduleindex=3)
             print("Loading integrals from JSON file")
-            system, hamiltonian = load_orca_integrals(jsonfile, nfrozen=self.frozen_core_orbs, 
+            system, hamiltonian, mo_coeff = load_orca_integrals(jsonfile, nfrozen=self.frozen_core_orbs, 
                                                       dump_integrals=self.dump_integrals)
             print("Deleting JSON file")
             if self.delete_json is True:
