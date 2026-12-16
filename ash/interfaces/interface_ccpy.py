@@ -577,11 +577,15 @@ class ccpyTheory:
                     guessmethod="ipcisd" #CIS is usually the guess
                     mult_for_guess=-1 # for IP should be like this
 
-                    if '3' in self.method:
+                    if self.method == "ipeom3":
                         hbarmethod="ccsd"
                         ipeommethod="ipeom3"
                         leftipmeethod="left_ipeom3"
-                    elif '2' in self.method:
+                    elif self.method == "ipeom3_p":
+                        hbarmethod="ccsd"
+                        ipeommethod="ipeom3_p"
+                        leftipmeethod="left_ipeom3_p"
+                    elif self.method == "ipeom2":
                         hbarmethod="ccsd"
                         ipeommethod="ipeom2"
                         leftipmeethod="left_ipeom2"

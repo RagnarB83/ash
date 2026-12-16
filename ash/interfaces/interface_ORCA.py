@@ -4297,3 +4297,26 @@ def get_ORCA_natorbsfile_from_density(gbwfile, densityname="mdcip", spindensityn
 
     return newgbwfile
 
+
+# ORCA SURFF charges parsing
+def read_surff_charges(path):
+    """Return a list of (flag, float64 array) blocks from a SURFF .tmp file."""
+    import struct
+    blocks = []
+    with open(path, "rb") as f:
+        while True:
+            hdr = f.read(24)
+            if not hdr:
+                break
+            if len(hdr) < 24:
+                raise ValueError("truncated header")
+            elsize, flag, n = struct.unpack("<3q", hdr)
+            if elsize != 8:
+                raise ValueError(f"unexpected element size {elsize}")
+            data = np.fromfile(f, dtype="<f8", count=n)
+            if data.size != n:
+                raise ValueError("truncated payload")
+            blocks.append((flag, data))
+    charges = blocks[0][1]
+    #charges = [float(c) for c in charges]
+    return charges
