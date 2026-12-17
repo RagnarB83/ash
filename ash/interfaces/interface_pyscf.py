@@ -236,7 +236,7 @@ class PySCFTheory:
             print("PBC enabled")
             print("PySCFTheory with PBC is currently disabled in ASH")
             # NOTE: wait until grid and stress implementations have stabilized
-            ashexit()
+            #ashexit()
             if periodic_cell_vectors is None and periodic_cell_dimensions is None:
                 print("Error: for periodic calculations, you must specify either periodic_cell_vectors or  periodic_cell_dimensions")
                 ashexit()
@@ -2445,7 +2445,7 @@ class PySCFTheory:
             else:
                 print("self.mf:", self.mf)
                 print("self.mf.grids", self.mf.grids)
-                print("self.mf.grids.level:", self.mf.grids.level)
+                #print("self.mf.grids.level:", self.mf.grids.level)
                 #Setting functional
                 self.mf.xc = self.functional
                 #TODO: libxc vs. xcfun interface control here
