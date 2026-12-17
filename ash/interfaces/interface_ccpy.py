@@ -1141,8 +1141,8 @@ class ccpyTheory:
             cc = ECCC2(ref, self.civecs_file)
         # DIP-EOM
         elif self.method == "DIPEOMCCSDTA":
-            print("Creating CCSDT object for DIPEOM")
-            from ccpy import CCSDT
+            print("Creating CCSD object for DIPEOM")
+            from ccpy import CCSD
             cc = CCSD(ref)
         # DIP-EOM
         elif self.method == "DIPEOMCCSDT":
