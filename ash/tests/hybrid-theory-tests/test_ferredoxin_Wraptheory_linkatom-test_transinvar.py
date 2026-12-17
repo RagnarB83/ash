@@ -28,4 +28,7 @@ def test_wrap_mech_linkatom_loop():
         result = Singlepoint(theory=theory, fragment=frag, Grad=True, charge=-2, mult=11)
         transvar_check(result.gradient, label=label, tolerance=grad_tolerance)
 
-test_wrap_mech_linkatom_loop()
+# Only run as a script. Without this guard pytest executes every
+# calculation at import/collection time.
+if __name__ == "__main__":
+    test_wrap_mech_linkatom_loop()

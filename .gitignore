@@ -21,3 +21,42 @@ TODO
 ash.egg-info
 build
 .pre-commit-config.yaml
+
+# ASH run artifacts written into the current working directory.
+# Running the test suite from the repo root leaves these behind. A stale
+# pyscf.chk or pcgrad is also picked up by later calculations, so these
+# should never be committed.
+/pyscf.chk
+/pyscf.out
+/pcgrad
+/pcharge
+/charges
+/energy
+/gradient
+/smallhessian
+/xtbrestart
+/xtbtopo.mol
+/xtbinput
+/molden.input
+/wbo
+/xtb_.engrad
+/ASH_*.result
+/Frag_*.out
+/Fragment-*.xyz
+/Fragment-*.ygg
+/HF_frag.ygg
+/finalsystem.*
+/initialxyzfiletric.xyz
+/geometric_OPTtraj*
+/MMgradient_*
+/QM_MMgradient_*
+/QMgradient-without-linkatoms_*
+/system_after*.pdb
+/system_aftersolvent_ions.pdb
+/system_full.xml
+/h2o_MeOH.pdb
+/Numfreq_dir/
+/Pooljob_*/
+/HL_region*/
+/LL_full/
+/LL_region*/

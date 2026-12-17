@@ -16,7 +16,7 @@ class TurbomoleTheory:
     def __init__(self, TURBODIR=None, turbomoledir=None, filename='XXX', printlevel=2, label="Turbomole", uff=False,
                 numcores=1, parallelization='SMP', functional=None, dispersion=None, gridsize="m4", scfconv=7, symmetry="c1", rij=True,
                 basis=None, jbasis=None, scfiterlimit=50, maxcor=500, ricore=500, controlfile=None,skip_control_gen=False,
-                mp2=False, pointcharge_type=None, pc_gaussians=None,
+                mp2=False, pointcharge_type=None, pc_gaussians=None, force_openshell=False, brokensym=False, HSmult=None, atomstoflip=None,
                 periodic=False, periodic_cell_vectors=None, PBC_dimension=3,
                 periodic_cell_dimensions=None, kpoint_values=[1,1,1]):
 
@@ -43,6 +43,11 @@ class TurbomoleTheory:
         self.mpi_is_setup=False
         self.smp_is_setup=False
         self.uff=uff
+        # Force openshell for mult=1
+        self.force_openshell=force_openshell # Force open-shell calculation (e.g. AF singlets)
+        self.brokensym=brokensym # Allow broken symmetry calculations
+        self.HSmult=HSmult
+        self.atomstoflip=atomstoflip
 
         # controlfile from user
         self.controlfile=controlfile
@@ -332,10 +337,22 @@ class TurbomoleTheory:
 
             print("Creating controlfile")
             numelectrons = int(nucchargelist(qm_elems) - charge)
+
+            if mult > 1:
+                print("Warning: Mult > 1. Assuming open-shell system. Make sure that the correct occupation is guessed in Turbomole control file.")
+                print("Setting force_openshell to True")
+                self.force_openshell=True
+            elif mult == 1:
+                print("Mult = 1. Normally this should be a closed-shell system.")
+                if self.force_openshell is True:
+                    print("Warning: force_openshell was set to True for mult=1 case. This will now force Turbomole to do an open-shell calculation Make sure this is what you want.")
+                else:
+                    print("Assuming closed-shell case. force_openshell is False.")
+
             create_control_file(runcalls=self.runcalls, functional=self.functional, dispersion=self.dispersion,gridsize=self.gridsize, scfconv=self.scfconv, dft=self.dft,
                             symmetry="c1", basis=self.basis, jbasis=self.jbasis, rij=self.rij, mp2=self.mp2, 
                             periodic=self.periodic, PBC_dimension=self.PBC_dimension,cell_vectors=self.periodic_cell_vectors,kpoint_values=self.kpoint_values,
-                            cellderiv=self.cellderiv,
+                            cellderiv=self.cellderiv, force_openshell=self.force_openshell,
                             scfiterlimit=self.scfiterlimit, maxcor=self.maxcor, ricore=self.ricore, charge=charge, mult=mult,
                             pcharges=MMcharges, pccoords=current_MM_coords, pointcharge_type=self.pointcharge_type, pc_gaussians=self.pc_gaussians,
                             numelectrons=numelectrons)
@@ -474,7 +491,8 @@ def create_coord_file(elems,coords, write_unit='BOHR', periodic_info=None, filen
 def create_control_file(runcalls=None, functional="lh12ct-ssifpw92", dispersion=None, gridsize="m4", scfconv="7", symmetry="c1", rij=True, dft=True, mp2=False,
                         basis="def2-SVP", jbasis="def2-SVP", scfiterlimit=30, maxcor=500, ricore=500, charge=None, mult=None, 
                         periodic=False, PBC_dimension=3, cell_vectors=None, kpoint_values=[1,1,1], cellderiv=False,
-                        pcharges=None, pccoords=None, pointcharge_type=None, pc_gaussians=None, numelectrons=None):
+                        pcharges=None, pccoords=None, pointcharge_type=None, pc_gaussians=None, numelectrons=None,
+                        force_openshell=False):
     if pccoords is not None:
         pccoords=pccoords*1.88972612546
 
@@ -484,18 +502,8 @@ def create_control_file(runcalls=None, functional="lh12ct-ssifpw92", dispersion=
     # Guess-line
     ehtline=f"$eht charge={charge} unpaired={mult-1}"
 
-    # Closed vs. open-shell. Han dles occupations and MO-files
-    if mult == 1:
-        print("Case closed-shell. Writing closed-shell occupation in control file.")
-        shellsection=f"""$closed shells
-a       1-{int(numelectrons/2)}                                    ( 2 )"""
-        # If not first call then we read file mos (close-shell MO file).
-        if runcalls > 0:
-            print("Making sure mos-file from previous run is read in new control file")
-            mosline = "$scfmo   file=mos"
-        else:
-            print("First call. No mos file will be read")
-    else:
+    # Closed vs. open-shell. Handles occupations and MO-files
+    if force_openshell is True:
         print("Case open-shell. Guessing occupation to be written in $uhf section of control file.")
         num_a_electrons = int((numelectrons + mult - 1) / 2)
         num_b_electrons = int((numelectrons - mult + 1) / 2 )
@@ -513,6 +521,16 @@ a       1-{num_b_electrons}                                    ( 1 )
 $uhfmo_beta    file=beta"""
         else:
             print("First call. No alpha/beta MO files will be read")
+    else:
+        print("Case closed-shell. Writing closed-shell occupation in control file.")
+        shellsection=f"""$closed shells
+a       1-{int(numelectrons/2)}                                    ( 2 )"""
+        # If not first call then we read file mos (close-shell MO file).
+        if runcalls > 0:
+            print("Making sure mos-file from previous run is read in new control file")
+            mosline = "$scfmo   file=mos"
+        else:
+            print("First call. No mos file will be read")
     # Now defining big control string.
 
     controlstring=f"""

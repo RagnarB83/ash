@@ -629,8 +629,8 @@ class Fragment:
         Uses the module-level read_xyzfile function so that there is only a single
         XYZ-file parser in ASH.
         """
-        if self.printlevel >= 2:
-            print("Reading coordinates from XYZ file '{}' into fragment.".format(filename))
+        #if self.printlevel >= 2:
+        #    print("Reading coordinates from XYZ file '{}' into fragment.".format(filename))
         if readchargemult is True:
             elems, coords, charge, mult = read_xyzfile(filename, printlevel=self.printlevel,
                                                        readchargemult=True)

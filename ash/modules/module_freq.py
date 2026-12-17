@@ -952,8 +952,7 @@ def thermochemcalc(vfreq,atoms,fragment, multiplicity, temp=298.15,pressure=1.0,
         #Thermal vibrational energy
         sumb=0.0
         for v in vibtemps:
-            #print(v*(0.5+(1/(np.exp((v/temp) - 1)))))
-            sumb=sumb+v*(0.5+(1/(np.exp((v/temp) - 1))))
+            sumb=sumb+v*(0.5+(1/(np.exp(v/temp) - 1)))
         E_vib=sumb*ash.constants.R_gasconst
         vibenergycorr=E_vib-zpve
         #Vibrational entropy via RRHO.
