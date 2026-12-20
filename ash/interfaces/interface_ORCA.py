@@ -2470,6 +2470,11 @@ def ICE_WF_CFG_CI_size(filename):
                 num_selected_CFGs=int(line.split()[-1])
             if ' # of generator configurations' in line:
                 num_genCFGs=int(line.split()[5])
+            #ORCA 7: each macroiteration prints the number of newly selected CFGs, added to the single starting CFG
+            if 'N_CFG (generators)' in line:
+                num_genCFGs=int(line.split()[-1])
+            if 'N_CFG (selected)' in line:
+                num_selected_CFGs=max(num_selected_CFGs,1)+int(line.split()[-1])
     return num_genCFGs,num_selected_CFGs,num_after_SD_CFGs
 
 
