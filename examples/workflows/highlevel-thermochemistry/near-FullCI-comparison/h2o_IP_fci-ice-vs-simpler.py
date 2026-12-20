@@ -14,9 +14,9 @@ numcores = 16
 #Defining reaction: Vertical IP of H2O
 h2o_n = Fragment(xyzfile="h2o.xyz", charge=0, mult=1)
 h2o_o = Fragment(xyzfile="h2o.xyz", charge=1, mult=2)
-reaction = Reaction(fragments=[h2o_n, h2o_o], stoichiometry=[-1,1])
 reaction_energy_unit='eV'
 reaction_label='H2O_IP'
+reaction = Reaction(fragments=[h2o_n, h2o_o], stoichiometry=[-1,1], label=reaction_label, unit=reaction_energy_unit)
 
 #Plotting options
 plot = True #Whether to plot data or not (required matplotlib installed)
@@ -64,9 +64,9 @@ for tgen in tgen_thresholds:
     end
     """
     ice = ORCATheory(orcasimpleinput=input, orcablocks=blocks, numcores=numcores, label=f'ICE_{tgen}_', save_output_with_label=True)
-    result_ICE = Singlepoint_reaction(reaction=reaction, theory=ice, unit=reaction_energy_unit)
+    result_ICE = Singlepoint_reaction(reaction=reaction, theory=ice)
     rel_energy_ICE = result_ICE.reaction_energy
-    num_genCFGs,num_selected_CFGs,num_after_SD_CFGs = ICE_WF_CFG_CI_size(ice.filename+'_last.out')
+    num_genCFGs,num_selected_CFGs,num_after_SD_CFGs = ICE_WF_CFG_CI_size(ice.filename+'.out')
     #Keeping in dict
     results_ice[tgen] = rel_energy_ICE
     results_ice_genCFGs[tgen] = num_genCFGs
@@ -84,7 +84,7 @@ if DoHF is True:
     %maxcore 11000
     """
     hf = ORCATheory(orcasimpleinput=f"! HF {basis} tightscf", orcablocks=hfblocks, numcores=4, label='HF', save_output_with_label=True)
-    result_HF = Singlepoint_reaction(reaction=reaction, theory=hf, unit=reaction_energy_unit)
+    result_HF = Singlepoint_reaction(reaction=reaction, theory=hf)
     results_cc['HF'] = result_HF.reaction_energy
 if DoMP2 is True:
     mp2blocks=f"""
@@ -95,10 +95,10 @@ if DoMP2 is True:
     oomp2 = ORCATheory(orcasimpleinput=f"! OO-RI-MP2 autoaux {basis} tightscf", orcablocks=mp2blocks, numcores=4, label='OOMP2', save_output_with_label=True)
     scsoomp2 = ORCATheory(orcasimpleinput=f"! OO-RI-SCS-MP2 {basis} autoaux tightscf", orcablocks=mp2blocks, numcores=4, label='OOSCSMP2', save_output_with_label=True)
 
-    result_MP2 = Singlepoint_reaction(reaction=reaction, theory=mp2, unit=reaction_energy_unit)
-    result_SCSMP2 = Singlepoint_reaction(reaction=reaction, theory=scsmp2, unit=reaction_energy_unit)
-    result_OOMP2 = Singlepoint_reaction(reaction=reaction, theory=oomp2, unit=reaction_energy_unit)
-    result_SCSOOMP2 = Singlepoint_reaction(reaction=reaction, theory=scsoomp2, unit=reaction_energy_unit)
+    result_MP2 = Singlepoint_reaction(reaction=reaction, theory=mp2)
+    result_SCSMP2 = Singlepoint_reaction(reaction=reaction, theory=scsmp2)
+    result_OOMP2 = Singlepoint_reaction(reaction=reaction, theory=oomp2)
+    result_SCSOOMP2 = Singlepoint_reaction(reaction=reaction, theory=scsoomp2)
 
     results_cc['MP2'] = result_MP2.reaction_energy
     results_cc['SCS-MP2'] = result_SCSMP2.reaction_energy
@@ -134,17 +134,17 @@ if DoCC is True:
     #CCSD(T) extrapolated to FCI
     ccsdt_fci_extrap = ORCA_CC_CBS_Theory(elements=reaction.fragments[0].elems, cardinals = [2], basisfamily="cc", numcores=1, FCI=True)
 
-    result_CCSD = Singlepoint_reaction(reaction=reaction, theory=ccsd, unit=reaction_energy_unit)
-    result_OOCCD = Singlepoint_reaction(reaction=reaction, theory=ooccd, unit=reaction_energy_unit)
-    result_BCCD = Singlepoint_reaction(reaction=reaction, theory=bccd, unit=reaction_energy_unit)
-    result_pCCSD1a = Singlepoint_reaction(reaction=reaction, theory=pccsd_1a, unit=reaction_energy_unit)
-    result_pCCSD2a = Singlepoint_reaction(reaction=reaction, theory=pccsd_2a, unit=reaction_energy_unit)
-    result_CCSDT = Singlepoint_reaction(reaction=reaction, theory=ccsdt, unit=reaction_energy_unit)
-    result_CCSDT_QRO = Singlepoint_reaction(reaction=reaction, theory=ccsdt_qro, unit=reaction_energy_unit)
-    result_OOCCDT = Singlepoint_reaction(reaction=reaction, theory=ooccdt, unit=reaction_energy_unit)
-    result_BCCDT = Singlepoint_reaction(reaction=reaction, theory=bccdt, unit=reaction_energy_unit)
-    result_CCSDT_BP = Singlepoint_reaction(reaction=reaction, theory=ccsdt_bp, unit=reaction_energy_unit)
-    result_CCSDT_FCI_extrap = Singlepoint_reaction(reaction=reaction, theory=ccsdt_fci_extrap, unit=reaction_energy_unit)
+    result_CCSD = Singlepoint_reaction(reaction=reaction, theory=ccsd)
+    result_OOCCD = Singlepoint_reaction(reaction=reaction, theory=ooccd)
+    result_BCCD = Singlepoint_reaction(reaction=reaction, theory=bccd)
+    result_pCCSD1a = Singlepoint_reaction(reaction=reaction, theory=pccsd_1a)
+    result_pCCSD2a = Singlepoint_reaction(reaction=reaction, theory=pccsd_2a)
+    result_CCSDT = Singlepoint_reaction(reaction=reaction, theory=ccsdt)
+    result_CCSDT_QRO = Singlepoint_reaction(reaction=reaction, theory=ccsdt_qro)
+    result_OOCCDT = Singlepoint_reaction(reaction=reaction, theory=ooccdt)
+    result_BCCDT = Singlepoint_reaction(reaction=reaction, theory=bccdt)
+    result_CCSDT_BP = Singlepoint_reaction(reaction=reaction, theory=ccsdt_bp)
+    result_CCSDT_FCI_extrap = Singlepoint_reaction(reaction=reaction, theory=ccsdt_fci_extrap)
 
     results_cc['CCSD'] = result_CCSD.reaction_energy
     results_cc['BCCD'] = result_BCCD.reaction_energy
@@ -206,7 +206,8 @@ if plot is True:
     if eplot != None:
         #Add dataseries to subplot 0
         #Inverting x-axis and using log-scale for ICE-CI data
-        eplot.addseries(0, x_list=xvals, y_list=yvals, label=reaction_label, color='blue', line=True, scatter=True, x_scale_log=True, invert_x_axis=True)
+        eplot.addseries(0, x_list=xvals, y_list=yvals, label=reaction_label, color='blue', line=True, scatter=True, x_scale_log=True)
+        eplot.invert_x_axis(0)
         #Plotting method labels on x-axis with rotation to make things fit
         eplot.addseries(1, x_list=x2vals, y_list=y2vals, x_labels=labels, label=reaction_label, color='red', line=True, scatter=True, xticklabelrotation=80)
 
