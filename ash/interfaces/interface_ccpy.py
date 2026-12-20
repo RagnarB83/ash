@@ -160,8 +160,18 @@ class ccpyTheory:
         if self.method in self.cipsi_methods and self.civecs_file is None:
             print(f" Method {self.method} requires civecs_file to be set")
             ashexit()
+
+        # EOM Boolean
+        self.EOM=False
+        if 'eom' in self.method:
+            print("EOM found in method name. Setting to True")
+            self.EOM=True
+        elif 'ip' in self.method or 'ea' in self.method:
+            print("IP/EA in method keyword. Setting EOM to True")
+            self.EOM=True
+            
         # EOM
-        if self.method in self.eom_methods and self.states is None:
+        if self.EOM and self.states is None:
             print("EOM-method selected but states keyword not set")
             print("Set states to be list of states to calcualate")
             ashexit()
@@ -1040,7 +1050,7 @@ class ccpyTheory:
             ############
             # EOM
             ############
-            if 'eom' in self.method:
+            if self.EOM is True:
                 # Default guessmethod
                 guessmethod="cisd"
                 #
