@@ -1262,6 +1262,7 @@ class ccpyTheory:
                     excitation_energies=[float(i-GS_CC_energy_corrected) for i in totals]
                 elif self.method == "cripcc23":
                     print("Now computing CRIPCC23")
+                    from ccpy import CRIPCC23
                     method = CRIPCC23(eom)
                     totals = method.energy()
                     GS_CC_energy_corrected=reference_energy+method._dependencies[1][0].correlation_energy
