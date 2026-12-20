@@ -1369,7 +1369,7 @@ class ccpyTheory:
         self.print_GS_results(GS_CC_energy,reference_energy,total_corr_energy, 
                          CC_base_correlation_energy,CC_correction_energy)
 
-        if EOM:
+        if self.EOM:
             self.print_EOM_results(GS_CC_energy_corrected,excitation_energies,eomtype=eomtype)
 
         # Energy to return
