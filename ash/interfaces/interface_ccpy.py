@@ -18,7 +18,7 @@ class ccpyTheory:
                 scf_etol=1e-8, scf_dtol=1e-8, acparray=None,
                 cc_maxiter=300, cc_amp_convergence=1e-7, nact_occupied=0, nact_unoccupied=0, civecs_file=None, 
                 method=None, percentages=None, states=None, roots_per_irrep=None, EOM_guess_symmetry=False,
-                two_body_approx=False, parallelization="OMP-and_MKL"):
+                two_body_approx=False, parallelization="OMP-and-MKL"):
 
         self.theorynamelabel="ccpy"
         self.theorytype="QM"
