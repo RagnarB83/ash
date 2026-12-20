@@ -859,6 +859,11 @@ class ccpyTheory:
                 from ccpy import ECCC2
                 print("civecs_file file:", self.civecs_file)
                 cc = ECCC2(ref, self.civecs_file)
+            #CRIPCC
+            elif self.method == "cripcc23":
+                print("Creating CCSD object for CRIPCC23")
+                from ccpy import CCSD
+                cc = CCSD(ref)
             #CRCC
             elif self.method == "crcc23" or self.method == "crcc24":
                 print("Creating CCSD object for CRCC23/CRCC24 method")
@@ -1100,6 +1105,10 @@ class ccpyTheory:
                         print("Will do IP-EOM2 calculation")
                         from ccpy import IPEOM2
                         eom = IPEOM2(cc)
+                    elif self.method == "cripcc23":
+                        print("Will do IP-EOM3 for CRIPCC23")
+                        from ccpy import IPEOM3
+                        eom = IPEOM3(cc)
                     elif self.method == "ipeom3":
                         print("Will do IP-EOM3 calculation")
                         from ccpy import IPEOM3
@@ -1235,13 +1244,19 @@ class ccpyTheory:
                     GS_CC_energy_corrected=reference_energy+method._dependencies[1][0].correlation_energy
                     print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
                     excitation_energies=[float(i-GS_CC_energy_corrected) for i in star_totals]
-                    print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
                 elif self.method == "dipeomccsdta":
                     print("Now computing DIPEOMCCSDTA")
                     totals = eom.energy()
                     GS_CC_energy_corrected=reference_energy+eom._dependencies[1][0].correlation_energy
                     print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
                     excitation_energies=[float(i-GS_CC_energy_corrected) for i in totals]
+                elif self.method == "cripcc23":
+                    print("Now computing CRIPCC23")
+                    method = CRIPCC23(eom)
+                    totals = method.energy()
+                    GS_CC_energy_corrected=reference_energy+method._dependencies[1][0].correlation_energy
+                    print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
+                    excitation_energies=[float(i-GS_CC_energy_corrected) for i in totals]                    
                 elif self.method == "ipeomccsdta":
                     print("Now computing IPEOMCCSDTA")
                     totals = eom.energy()
