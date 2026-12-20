@@ -405,7 +405,7 @@ class ccpyTheory:
 
         return driver
 
-    def run_driver_nonadaptive(self, driver):
+    def run_driver_nonadaptive(self, driver, mult=None):
 
         eomtype=None
         ########################
@@ -760,7 +760,7 @@ class ccpyTheory:
             # ccpy: old driver mode (support for pyscf, fcidump, orca)
             #########################################################################
             driver = self.create_driver(current_coords, qm_elems, charge,mult)
-            reference_energy, total_corr_energy, CC_base_correlation_energy, CC_correction_energy, GS_CC_energy_corrected,  EOM_data = self.run_driver_nonadaptive(driver)
+            reference_energy, total_corr_energy, CC_base_correlation_energy, CC_correction_energy, GS_CC_energy_corrected,  EOM_data = self.run_driver_nonadaptive(driver, mult=mult)
 
             # TODO adaptive
 
@@ -1135,6 +1135,12 @@ class ccpyTheory:
                         ref.system.set_active_space(nact_occupied=self.nact_occupied, nact_unoccupied=self.nact_unoccupied)
                         r3 = get_active_3h2p_pspace(ref.system, num_active=1)
                         eom = IPEOM3_P(cc, r3_excitations=r3)
+                    elif self.method == "IPCCP3":
+                        print("Selecting IP-EOM3_P for IPCCP3 calculation")
+                        from ccpy import IPEOM3_P, get_active_3h2p_pspace
+                        ref.system.set_active_space(nact_occupied=self.nact_occupied, nact_unoccupied=self.nact_unoccupied)
+                        r3 = get_active_3h2p_pspace(ref.system, num_active=1)
+                        eom = IPEOM3_P(cc, r3_excitations=r3)                    
                     elif self.method == "ipeomccsdt_p":
                         print("Will do IP-EOMCCSDT_P calculation")
                         from ccpy import IPEOMCCSDT_P, get_active_3h2p_pspace
@@ -1175,6 +1181,12 @@ class ccpyTheory:
                         ref.system.set_active_space(nact_occupied=self.nact_occupied, nact_unoccupied=self.nact_unoccupied)
                         r3 = get_active_3p2h_pspace(ref.system, num_active=1)
                         eom = EAEOM3_P(cc, r3_excitations=r3)
+                    elif self.method == "eaccp3":
+                        print("Selecting EA-EOM3_P for EACCP3 calculation")
+                        from ccpy import EAEOM3_P, get_active_3p2h_pspace
+                        ref.system.set_active_space(nact_occupied=self.nact_occupied, nact_unoccupied=self.nact_unoccupied)
+                        r3 = get_active_3p2h_pspace(ref.system, num_active=1)
+                        eom = EAEOM3_P(cc, r3_excitations=r3)      
                     elif self.method == "eaeomccsdt":
                         print("Will do EA-EOMCCSDT calculation")
                         from ccpy import EAEOMCCSDT
@@ -1268,6 +1280,22 @@ class ccpyTheory:
                     GS_CC_energy_corrected=reference_energy+method._dependencies[1][0].correlation_energy
                     print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
                     excitation_energies=[float(i-GS_CC_energy_corrected) for i in totals]
+                elif self.method == "ipccp3":
+                    print("Doing IP-CCP3")
+                    from ccpy import IPCCP3
+                    method = IPCCP3(eom)
+                    totals = method.energy()
+                    GS_CC_energy_corrected=reference_energy+method._dependencies[1][0].correlation_energy
+                    print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
+                    excitation_energies=[float(i-GS_CC_energy_corrected) for i in totals]     
+                elif self.method == "eaccp3":
+                    print("Doing EA-CCP3")
+                    from ccpy import EACCP3
+                    method = EACCP3(eom)
+                    totals = method.energy()
+                    GS_CC_energy_corrected=reference_energy+method._dependencies[1][0].correlation_energy
+                    print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
+                    excitation_energies=[float(i-GS_CC_energy_corrected) for i in totals]     
                 elif self.method == "eomccsdta_star":
                     print("EOMCCSDTA_star is active. Computing correction")
                     from ccpy import EOMCCSDTA_star
