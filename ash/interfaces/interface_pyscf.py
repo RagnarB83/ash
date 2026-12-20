@@ -236,7 +236,7 @@ class PySCFTheory:
             print("PBC enabled")
             print("PySCFTheory with PBC is currently disabled in ASH")
             # NOTE: wait until grid and stress implementations have stabilized
-            ashexit()
+            #ashexit()
             if periodic_cell_vectors is None and periodic_cell_dimensions is None:
                 print("Error: for periodic calculations, you must specify either periodic_cell_vectors or  periodic_cell_dimensions")
                 ashexit()
@@ -578,9 +578,11 @@ class PySCFTheory:
         print("Determining frozen core")
         # Main elements
         FC_elems={'H':0,'He':0,'Li':0,'Be':0,'B':2,'C':2,'N':2,'O':2,'F':2,'Ne':2,
-        'Na':2,'Mg':2,'Al':10,'Si':10,'P':10,'S':10,'Cl':10,'Ar':10,
-        'K':10,'Ca':10,'Sc':10,'Ti':10,'V':10,'Cr':10,'Mn':10,'Fe':10,'Co':10,'Ni':10,'Cu':10,'Zn':10,
-        'Ga':18,'Ge':18,'As':18,'Se':18, 'Br':18, 'Kr':18}
+                        'Na':2,'Mg':2,'Al':10,'Si':10,'P':10,'S':10,'Cl':10,'Ar':10,
+                        'K':10,'Ca':10,'Sc':10,'Ti':10,'V':10,'Cr':10,'Mn':10,'Fe':10,
+                        'Co':10,'Ni':10,'Cu':10,'Zn':10, 'Ga':18,'Ge':18,'As':18,'Se':18, 'Br':18, 'Kr':18,
+                        'Rb':18, 'Sr':18, 'Y':28, 'Zr':28, 'Nb':28, 'Mo':28, 'Tc':28, 
+                        'Ru':28, 'Rh':28, 'Pd':28, 'Ag':28, 'Cd':28}
         #NOTE: To be updated for 4d TM row etc
         num_el=0
         for el in elems:
@@ -2443,7 +2445,7 @@ class PySCFTheory:
             else:
                 print("self.mf:", self.mf)
                 print("self.mf.grids", self.mf.grids)
-                print("self.mf.grids.level:", self.mf.grids.level)
+                #print("self.mf.grids.level:", self.mf.grids.level)
                 #Setting functional
                 self.mf.xc = self.functional
                 #TODO: libxc vs. xcfun interface control here
@@ -2805,8 +2807,6 @@ class PySCFTheory:
                 ashexit()
             else:
                 qm_elems = elems
-
-
         #Setting number of electrons for system (used by load_chkfile etc)
         self.num_electrons  = int(nucchargelist(qm_elems) - charge)
         if self.printlevel >= 1:
@@ -2969,6 +2969,14 @@ class PySCFTheory:
         #############################################################
         #RUNNING
         #############################################################
+        #What elemlist to use. If qm_elems provided then QM/MM job, otherwise use elems list
+        if qm_elems is None:
+            if elems is None:
+                print("No elems provided")
+                ashexit()
+            else:
+                qm_elems = elems
+
 
         #####################
         #SCF STEP

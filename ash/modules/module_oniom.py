@@ -659,9 +659,10 @@ class ONIOMTheory(Theory):
                             pointcharges = self.ShiftMMCharges(charges_qmregionzeroed) # Creates pointcharges
                             print("Num pointcharges after shift:", len(pointcharges))
                             print("Pointcharges after shift:", pointcharges)
+                            #exit()
 
                             # Only keep pointcharges for PC region
-                            pointcharges=[pointcharges[x] for x in PCregion]
+                            pointcharges=[float(pointcharges[x]) for x in PCregion]
 
                             # DIPOLE CORRECTION (adds extra dipolecharges to pointcharges and pointchargecoords)
                             if self.dipole_correction is True:

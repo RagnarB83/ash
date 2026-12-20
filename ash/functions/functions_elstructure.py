@@ -2050,8 +2050,9 @@ def diagonalize_DM_AO(D, S):
     natocc = np.flip(w)
     #print("NOs before flip:", v)
     natorb = np.flip(v, axis=1)
-    print("Natural orbital coefficients:", natorb)
-    print("Natural occupations:", natocc)
+    #print("Natural orbital coefficients:", natorb)
+    print("Done. Natural occupations:", natocc)
+    print()
     return natorb, natocc
 
 #Diagonalize density matrix in MO basis
