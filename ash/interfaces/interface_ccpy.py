@@ -501,7 +501,9 @@ class ccpyTheory:
 
             if self.method == "eccc24":
                 GS_label="EC-CC(2,4)" #Label to use in final printing
-                driver.run_ccp4(method="ccp4", state_index=0, t4_excitations=t4_excitations)
+                # TODO: enable t4_excitations
+                ashexit("EC-CC(2,4). Disabled for now")
+                driver.run_ccp4(method="ccp4", state_index=0, t4_excitations=None)
                 HOC_energy = driver.deltap3[0]["D"] + driver.deltap4[0]["D"]
             elif self.method == "eccc23":
                 GS_label="EC-CC(2,3)" #Label to use in final printing
@@ -1079,6 +1081,10 @@ class ccpyTheory:
                         print("Will do DIP-EOMCCSDTA calculation")
                         from ccpy import DIPEOMCCSDTA
                         eom = DIPEOMCCSDTA(cc)
+                    elif self.method == 'dipeomccsdta_star':
+                        print("Will select DIPEOM3 for DIP-EOMCCSDTA_star calculation")
+                        from ccpy import DIPEOM3
+                        eom = DIPEOM3(cc)
                 elif 'dea' in self.method:
                     print("Will do DEA-EOM")
                     eomtype="DEA"
@@ -1116,9 +1122,9 @@ class ccpyTheory:
                         from ccpy import IPEOM2
                         eom = IPEOM2(cc)
                     elif self.method == "cripcc23":
-                        print("Will do IP-EOM3 for CRIPCC23")
-                        from ccpy import IPEOM3
-                        eom = IPEOM3(cc)
+                        print("Selecting IP-EOM2 for CRIPCC23")
+                        from ccpy import IPEOM2
+                        eom = IPEOM2(cc)
                     elif self.method == "ipeom3":
                         print("Will do IP-EOM3 calculation")
                         from ccpy import IPEOM3
@@ -1147,6 +1153,10 @@ class ccpyTheory:
                         print("Will do IP-EOMCCSDTA calculation")
                         from ccpy import IPEOMCCSDTA
                         eom = IPEOMCCSDTA(cc)
+                    elif self.method == "ipeomccsdta_star":
+                        print("Selecting IPEOM2 for IP-EOMCCSDTA_star calculation")
+                        from ccpy import IPEOM2
+                        eom = IPEOM2(cc)
                 elif self.method.startswith("ea"):
                     print("Will do EA-EOM")
                     guessmethod="eacisd"
@@ -1206,7 +1216,7 @@ class ccpyTheory:
                         from ccpy import EOMCCSDT
                         eom = EOMCCSDT(cc)
                         assert eom.reference is cc.reference      
-                    elif self.method == "eomccsdt_p":
+                    elif self.method == "eomccsdt_p" or self.method == "eomccp3" or self.method == "eomcct3":
                         print("Will do EOM-CCSDT(P) calculation")
                         from ccpy import EOMCCSDT_P, get_active_triples_pspace
                         # r3_excitations
@@ -1242,6 +1252,22 @@ class ccpyTheory:
                     excitation_energies=[float(i-GS_CC_energy) for i in full_cr_totals]
                     # Ground-state energy possibly corrected
                     GS_CC_energy_corrected=GS_CC_energy
+                elif self.method == "eomcct3":
+                    print("EOMCCT3 is active. Computing correction")
+                    from ccpy import EOMCCT3
+                    method = EOMCCT3(eom)
+                    totals = method.energy()
+                    GS_CC_energy_corrected=reference_energy+method._dependencies[1][0].correlation_energy
+                    print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
+                    excitation_energies=[float(i-GS_CC_energy_corrected) for i in totals]
+                elif self.method == "eomccp3":
+                    print("EOMCCP3 is active. Computing correction")
+                    from ccpy import EOMCCP3
+                    method = EOMCCP3(eom)
+                    totals = method.energy()
+                    GS_CC_energy_corrected=reference_energy+method._dependencies[1][0].correlation_energy
+                    print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
+                    excitation_energies=[float(i-GS_CC_energy_corrected) for i in totals]
                 elif self.method == "eomccsdta_star":
                     print("EOMCCSDTA_star is active. Computing correction")
                     from ccpy import EOMCCSDTA_star
@@ -1254,6 +1280,22 @@ class ccpyTheory:
                     GS_CC_energy_corrected=reference_energy+method._dependencies[1][0].correlation_energy
                     print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
                     excitation_energies=[float(i-GS_CC_energy_corrected) for i in star_totals]
+                elif self.method == "EAEOMCCSDTA_star":
+                    print("EOMCCSDTA_star is active. Computing correction")
+                    from ccpy import EOMCCSDTA_star
+                    method = EOMCCSDTA_star(eom)
+                    totals = method.energy()
+                    GS_CC_energy_corrected=reference_energy+method._dependencies[1][0].correlation_energy
+                    print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
+                    excitation_energies=[float(i-GS_CC_energy_corrected) for i in totals]   
+                elif self.method == "dipeomccsdta_star":
+                    print("Now computing DIPEOMCCSDTA_star")
+                    from ccpy import DIPEOMCCSDTA_star
+                    method = DIPEOMCCSDTA_star(eom)
+                    totals = method.energy()
+                    GS_CC_energy_corrected=reference_energy+method._dependencies[1][0].correlation_energy
+                    print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
+                    excitation_energies=[float(i-GS_CC_energy_corrected) for i in totals]    
                 elif self.method == "dipeomccsdta":
                     print("Now computing DIPEOMCCSDTA")
                     totals = eom.energy()
@@ -1274,6 +1316,14 @@ class ccpyTheory:
                     GS_CC_energy_corrected=reference_energy+eom._dependencies[1][0].correlation_energy
                     print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
                     excitation_energies=[float(i-GS_CC_energy_corrected) for i in totals]
+                elif self.method == "ipeomccsdta_star":
+                    from ccpy import IPEOMCCSDTA_star
+                    print("Now computing IPEOMCCSDTA_star")
+                    method = IPEOMCCSDTA_star(eom)
+                    totals = method.energy()
+                    GS_CC_energy_corrected=reference_energy+method._dependencies[1][0].correlation_energy
+                    print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
+                    excitation_energies=[float(i-GS_CC_energy_corrected) for i in totals]             
                 else:
                     print("Now computing base EOM-CC")
                     totals = eom.energy()
