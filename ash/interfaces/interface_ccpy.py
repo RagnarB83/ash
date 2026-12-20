@@ -16,7 +16,7 @@ class ccpyTheory:
                  fcidumpfile=None, filename=None, printlevel=2, label="ccpy",
                 frozencore=True, cc_tol=1e-8, numcores=1, dump_integrals=False,
                 scf_etol=1e-8, scf_dtol=1e-8, acparray=None,
-                cc_maxiter=300, cc_amp_convergence=1e-7, nact_occupied=None, nact_unoccupied=None, civecs_file=None, 
+                cc_maxiter=300, cc_amp_convergence=1e-7, nact_occupied=0, nact_unoccupied=0, civecs_file=None, 
                 method=None, percentages=None, states=None, roots_per_irrep=None, EOM_guess_symmetry=False,
                 two_body_approx=False, parallelization="OMP-and_MKL"):
 
@@ -122,7 +122,7 @@ class ccpyTheory:
         self.cipsi_methods=["eccc23", "eccc24", "cipsi-cc(p;q)"]
         # EOM methods
         self.eom_methods=["eomccsd", "eomcc2", "eomcc3", "eomccsdt", "eomccsdt_p", "eomccsdta", 
-                          "creom23", "eomcct3", "eomccp3", "eomccsdta_star",
+                          "creom23", "eomcct3", "eomccp3", "eomccsdta_star", "creomcc23", 
                           "cripcc23", "creacc23", "ipccp3", "eaccp3", "ipeomccsdta_star",
                           "eaeomccsdta_star", "dipeomccsdta_star", "ipeom2", "ipeom3", "ipeom3_p", "ipeomccsdt", "ipeomccsdt_p",
                         "ipeomccsdta", "eaeom2", "eaeom3", "eaeom3_p", "eaeomccsdt"]
@@ -549,6 +549,10 @@ class ccpyTheory:
                     hbarmethod="ccsd"
                     ipeommethod="ipeom2"
                     leftipmeethod="left_ipeom2"
+                elif self.method == "cripcc23":
+                    hbarmethod="ccsd"
+                    ipeommethod="ipeom2"
+                    leftipmeethod="left_ipeom2"
                 elif 'star' in self.method:
                     # ipeomccsdta_star
                     hbarmethod="ccsdta"
@@ -559,7 +563,7 @@ class ccpyTheory:
             elif 'cr' in self.method:
                 run_GS=False
                 # Running GS CR_CC problem first
-                total_corr_energy, CCSD_corr_energy, HOC_energy = self.run_CRCC(self.method)
+                total_corr_energy, CCSD_corr_energy, HOC_energy = self.run_CRCC(driver)
                 GS_label="CR-CC" #Label to use in final printing
                 guessmethod="cisd"
                 eomrunmethod="eomccsd"
@@ -605,7 +609,7 @@ class ccpyTheory:
                 print("After hbar")
                 print("driver:", driver.__dict__)
                 print("driver:", driver.correlation_energy)
-                exit()
+                #exit()
 
              #TODO: hbar correction to GS
              #GS_CC_energy_corrected
@@ -658,7 +662,9 @@ class ccpyTheory:
         if self.method in self.eom_methods:
             EOM_data={}
             EOM_data["eomtype"]=eomtype
-            EOM_data["excitation_energies"] = driver.system.vertical_excitation_energy
+            print("driver dict:", driver.__dict__)
+            print("driver dict:", driver.system.__dict__)
+            EOM_data["excitation_energies"] = driver.vertical_excitation_energy
 
         return reference_energy, total_corr_energy, CC_base_correlation_energy, HOC_energy, GS_CC_energy_corrected, EOM_data
 
@@ -760,6 +766,7 @@ class ccpyTheory:
             # ccpy: old driver mode (support for pyscf, fcidump, orca)
             #########################################################################
             driver = self.create_driver(current_coords, qm_elems, charge,mult)
+            print("mult:", mult)
             reference_energy, total_corr_energy, CC_base_correlation_energy, CC_correction_energy, GS_CC_energy_corrected,  EOM_data = self.run_driver_nonadaptive(driver, mult=mult)
 
             # TODO adaptive
@@ -845,7 +852,7 @@ class ccpyTheory:
             #########################################################################
             # BASE CC calculation
             #########################################################################
-            print("Creating base CC object with method keyword:", self.method)
+            print("Creating base CC object for method:", self.method)
             if 'accsdt_p' in self.method:
                 print("Creating ACCSDT(P) object")
                 from ccpy import ACCSDT_P, get_active_triples_pspace
@@ -1113,10 +1120,9 @@ class ccpyTheory:
                         r3 = get_active_4p2h_pspace(ref.system, num_active=1)
                         eom = DEAEOM4_P(cc, r3_excitations=r3)
                 elif 'ip' in self.method:
-                    print("Will do IP-EOM")
+                    print("IP-EOM active for method:", self.method)
                     guessmethod="ipcisd"
                     eomtype="IP"
-                    print("self.method:", self.method)
                     if self.method == "ipeom2":
                         print("Will do IP-EOM2 calculation")
                         from ccpy import IPEOM2
@@ -1135,7 +1141,7 @@ class ccpyTheory:
                         ref.system.set_active_space(nact_occupied=self.nact_occupied, nact_unoccupied=self.nact_unoccupied)
                         r3 = get_active_3h2p_pspace(ref.system, num_active=1)
                         eom = IPEOM3_P(cc, r3_excitations=r3)
-                    elif self.method == "IPCCP3":
+                    elif self.method == "ipccp3":
                         print("Selecting IP-EOM3_P for IPCCP3 calculation")
                         from ccpy import IPEOM3_P, get_active_3h2p_pspace
                         ref.system.set_active_space(nact_occupied=self.nact_occupied, nact_unoccupied=self.nact_unoccupied)
@@ -1375,6 +1381,12 @@ class ccpyTheory:
         # Energy to return
         print(f"Total ccpy energy {self.energy} Eh")
         print("ccpy is finished")
+
+        # Set properties
+        self.properties = {"GS_CC_energy":GS_CC_energy, "reference_energy":reference_energy,
+                           "total_corr_energy":total_corr_energy, "CC_base_correlation_energy":CC_base_correlation_energy,
+                           "CC_correction_energy":CC_correction_energy,
+                           "excitation_energies":excitation_energies}
 
         # Cleanup scratch stuff (big files)
         self.cleanup()
