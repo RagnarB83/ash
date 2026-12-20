@@ -319,7 +319,7 @@ class ccpyTheory:
 
 
     def create_driver(self, current_coords, qm_elems, charge,mult):
-
+        module_init_time = time.time()
         ##########################
         # CREATE DRIVER
         ##########################
