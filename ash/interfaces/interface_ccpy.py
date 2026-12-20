@@ -1337,7 +1337,7 @@ class ccpyTheory:
                     totals = method.energy()
                     GS_CC_energy_corrected=reference_energy+method._dependencies[1][0].correlation_energy
                     print("GS_CC_energy_corrected:", GS_CC_energy_corrected)
-                    excitation_energies=[float(i-GS_CC_energy_corrected) for i in totals]                    
+                    excitation_energies=[float(i-GS_CC_energy_corrected) for i in totals]
                 elif self.method == "ipeomccsdta":
                     print("Now computing IPEOMCCSDTA")
                     totals = eom.energy()
@@ -1358,11 +1358,10 @@ class ccpyTheory:
                     # Uncorrected Excitation/IP/EA energies
                     excitation_energies=eom.omega
                     GS_CC_energy_corrected=GS_CC_energy
-
                 # Return corrected GS energy
                 self.energy = GS_CC_energy_corrected
 
-                print(f"{eomtype}-EOM state energies")
+                print(f"{eomtype}-EOM state energies:", excitation_energies)
 
         ######################################
         # RESULTS
@@ -1370,8 +1369,8 @@ class ccpyTheory:
         self.print_GS_results(GS_CC_energy,reference_energy,total_corr_energy, 
                          CC_base_correlation_energy,CC_correction_energy)
 
-        if 'eom' in self.method:
-            self.print_EOM_results(GS_CC_energy_corrected,excitation_energies,eomtype="Unknown")
+        if EOM:
+            self.print_EOM_results(GS_CC_energy_corrected,excitation_energies,eomtype=eomtype)
 
         # Energy to return
         print(f"Total ccpy energy {self.energy} Eh")
