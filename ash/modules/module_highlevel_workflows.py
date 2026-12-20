@@ -327,7 +327,8 @@ maxiter 150\nend
 
         #AUXBASIS choice
         if auxbasis == 'autoaux-max':
-            finalauxbasis="auxc \"autoaux\"\nautoauxlmax true"
+            #Limiting to l=7 as ORCA 7 crashes for l=8 (orbital basis sets with g-functions)
+            finalauxbasis="auxc \"autoaux\"\nautoauxlmax true\nautoauxllimit 7"
         elif auxbasis == 'autoaux':
             finalauxbasis="auxc \"autoaux\""
         else:
@@ -3883,7 +3884,8 @@ end
 
         #AUXBASIS choice
         if auxbasis == 'autoaux-max':
-            finalauxbasis="auxc \"autoaux\"\nautoauxlmax true"
+            #Limiting to l=7 as ORCA 7 crashes for l=8 (orbital basis sets with g-functions)
+            finalauxbasis="auxc \"autoaux\"\nautoauxlmax true\nautoauxllimit 7"
         elif auxbasis == 'autoaux':
             finalauxbasis="auxc \"autoaux\""
         else:
