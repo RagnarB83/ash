@@ -121,6 +121,11 @@ class CP2KTheory:
             # Note: still using these keywords for simpler logic
             self.periodic_cell_dimensions=cell_dimensions
             self.periodic_cell_vectors=cell_vectors
+            # The CELL block is written from cell vectors only
+            if cell_dimensions is not None:
+                self.periodic_cell_vectors = cell_params_to_vectors(cell_dimensions)
+            elif cell_vectors is not None:
+                self.periodic_cell_dimensions = cell_vectors_to_params(cell_vectors)
             print("PERIODIC_TYPE:", self.periodic_type)
 
         # Parallelization
