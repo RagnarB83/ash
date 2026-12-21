@@ -209,6 +209,7 @@ class QMMMTheory:
         self.drude_particle_indices = []
         self.drude_site_indices = []
         self.drude_parent_by_shell = {}
+        self.drude_spring_constants = []
         self.mm_point_site_indices = []
         self.dipole_source_indices = []
         self.dipole_target_indices = []
@@ -910,6 +911,7 @@ class QMMMTheory:
 
         qm_atoms = set(self.qmatoms)
         active_drudes = []
+        spring_constants = {}
         qm_polarization_sites = []
         all_drude_sites = set()
         for force_index in sorted(force_indices, reverse=True):
@@ -931,6 +933,7 @@ class QMMMTheory:
                 shell_index = int(parameters[0])
                 if shell_index not in excluded:
                     self.drude_parent_by_shell[shell_index] = int(parameters[1])
+                    spring_constants[shell_index] = self._drude_spring_constant(parameters)
             if not excluded:
                 continue
 
@@ -977,6 +980,7 @@ class QMMMTheory:
                 self.charges[atom_index] = 0.0
 
         self.drude_particle_indices = sorted(set(active_drudes))
+        self.drude_spring_constants = np.array([spring_constants[i] for i in self.drude_particle_indices])
         self.drude_site_indices = sorted(all_drude_sites)
         virtual_site_indices = {index for index in range(system.getNumParticles())
                                 if system.isVirtualSite(index)}
@@ -984,11 +988,35 @@ class QMMMTheory:
         if not self.drude_particle_indices:
             raise ValueError("embedding='drude' found no Drude particles in the MM region")
 
+    @staticmethod
+    def _drude_spring_constant(parameters):
+        """Stiffest Drude spring constant (Eh/Bohr^2) from DrudeForce particle parameters.
+
+        k = q^2/(4 pi eps0 alpha). Anisotropic Drudes scale k by 1/a12, 1/a34 and
+        1/(3-a12-a34) along their axes; the stiffest axis is used so that a
+        displacement of -g/k never overshoots along any axis.
+        """
+        from openmm import unit
+        charge = parameters[5].value_in_unit(unit.elementary_charge)
+        alpha = parameters[6].value_in_unit(unit.nanometer**3)
+        # 138.935456 kJ/mol nm e^-2; 1 Eh = 2625.4996394799 kJ/mol; 1 Bohr = 0.052917721092 nm
+        k = 138.935456 * charge**2 / alpha / 2625.4996394799 * 0.052917721092**2
+        aniso12, aniso34 = float(parameters[7]), float(parameters[8])
+        if aniso12 > 0 and aniso34 > 0:
+            k /= min(aniso12, aniso34, 3.0 - aniso12 - aniso34)
+        return k
+
     def drude_scf_run(self, current_coords=None, elems=None, Grad=False, numcores=1,
                       label=None, charge=None, mult=None):
-        """Relax MM Drude coordinates to self-consistency with the QM/MM energy."""
-        from scipy.optimize import minimize
+        """Relax MM Drude coordinates to self-consistency with the QM/MM energy.
 
+        Each Drude is moved by -g/k (g: QM/MM gradient on the Drude, k: its spring
+        constant), the usual self-consistent field iteration for Drude oscillators.
+        Only gradients are used: OpenMM's CPU, CUDA and OpenCL platforms compute
+        energies in single or mixed precision, and the energy changes close to
+        convergence are smaller than that noise, which makes an energy-based line
+        search stall.
+        """
         if current_coords is None:
             current_coords = self.fragment.coords
         current_coords = np.array(current_coords, dtype=float, copy=True)
@@ -998,42 +1026,34 @@ class QMMMTheory:
         if (self._drude_scf_coords is None
                 or not np.array_equal(current_coords[drude_indices],
                                       self.fragment.coords[drude_indices])):
-            initial = current_coords[drude_indices] * bohr_per_angstrom
+            drude_coords = current_coords[drude_indices] * bohr_per_angstrom
         else:
-            initial = self._drude_scf_coords.copy()
+            drude_coords = self._drude_scf_coords.copy()
+        step_scale = 1.0 / self.drude_spring_constants[:, None]
 
-        last = {}
-
-        def objective(drude_coords_bohr):
+        for iteration in range(self.drude_scf_maxiter + 1):
             trial_coords = current_coords.copy()
-            trial_coords[drude_indices] = drude_coords_bohr.reshape((-1, 3)) / bohr_per_angstrom
+            trial_coords[drude_indices] = drude_coords / bohr_per_angstrom
             energy, gradient = self.elstat_run(
                 current_coords=trial_coords, elems=elems, Grad=True, numcores=numcores,
                 label=label, charge=charge, mult=mult)
-            last["energy"] = energy
-            last["gradient"] = gradient
-            return energy, gradient[drude_indices].reshape(-1)
+            drude_gradient = gradient[drude_indices]
+            residual = np.max(np.abs(drude_gradient))
+            if self.printlevel >= 2:
+                print(f"Drude SCF iteration {iteration}: energy {energy:.10f} Eh, "
+                      f"max |gradient| {residual:.3e} Eh/Bohr")
+            if residual <= self.drude_scf_tolerance:
+                break
+            if iteration == self.drude_scf_maxiter:
+                raise RuntimeError(
+                    "Drude self-consistent optimization did not converge: "
+                    f"max |gradient|={residual:.3e} Eh/Bohr after {iteration} iterations")
+            drude_coords = drude_coords - drude_gradient * step_scale
 
-        result = minimize(objective, initial.reshape(-1), jac=True, method="L-BFGS-B",
-                          options={"maxiter": self.drude_scf_maxiter,
-                                   "gtol": self.drude_scf_tolerance,
-                                   "ftol": 1.0e-15, "maxls": 40})
-        objective(result.x)
-        # L-BFGS-B can stop on relative energy change with a small but nonzero
-        # force. Validate the actual Drude gradient instead of trusting success.
-        if "gradient" not in last:
-            raise RuntimeError("Drude self-consistent optimization did not evaluate the energy")
-        residual = np.max(np.abs(last["gradient"][drude_indices]))
-        if residual > self.drude_scf_tolerance:
-            raise RuntimeError(
-                "Drude self-consistent optimization did not converge: "
-                f"max |gradient|={residual:.3e} Eh/Bohr after {result.nit} iterations "
-                f"({result.message})")
-
-        self._drude_scf_coords = result.x.reshape((-1, 3)).copy()
-        self.drude_scf_iterations = result.nit
+        self._drude_scf_coords = drude_coords.copy()
+        self.drude_scf_iterations = iteration
         self.drude_scf_residual = residual
-        final_gradient = last["gradient"].copy()
+        final_gradient = gradient.copy()
         # These are minimized internal coordinates; report their stationary
         # gradient as zero to callers optimizing only the nuclear coordinates.
         final_gradient[drude_indices] = 0.0
@@ -1041,8 +1061,8 @@ class QMMMTheory:
         # mutating nuclear coordinates supplied explicitly to run().
         self.fragment.coords[drude_indices] = self._drude_scf_coords / bohr_per_angstrom
         if Grad:
-            return last["energy"], final_gradient
-        return last["energy"]
+            return energy, final_gradient
+        return energy
 
     # Mechanical embedding run
     def mech_run(self, current_coords=None, elems=None, Grad=False, numcores=1, exit_after_customexternalforce_update=False, label=None, charge=None, mult=None):
