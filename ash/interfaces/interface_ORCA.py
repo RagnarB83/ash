@@ -4320,3 +4320,263 @@ def read_surff_charges(path):
     charges = blocks[0][1]
     #charges = [float(c) for c in charges]
     return charges
+
+# Simple workflow to converge a CASSCF-AILFT calculation on a mononuclear TM complex
+# NOTE: Will only converge a minimal CAS (5 d-orbs)
+# Initially performs a high-spin DFT-QRO calculation with a small basis set,
+# then uses an AVAS-guess from the DFT-QRO orbs to converge a state-averaged small-basis CASSCF over all LF states
+# and finally converges the state-averaged CASSCF in the desired-basis.
+# NEVPT2 and g-tensors are by default also computed in the final calculation.
+# Because it relies on ORCA's AILFT workflow a converged calculation should contain the correct active space.
+def ORCA_TM_AUTOCAS(fragment=None, delectrons=None, charge=None, finalmult=None, HSmult=None,
+                    initbasis="def2-SVP",finalbasis="def2-TZVP", extrakeywords=None, NEVPT2=True,
+                    gtensor=True, functional="BP86", numcores=1, label=""):
+
+    print("----------------------")
+    print("ORCA_TM_AUTOCAS")
+    print("----------------------")
+    if fragment is None:
+        print("Error: Please provide fragment")
+        ashexit()
+    if charge is None or finalmult is None:
+        print("Error: Please provide charge and finalmult")
+        ashexit()
+    if delectrons is None:
+        print("Error: Please provide the number of d-electrons of the system")
+        ashexit()
+    if HSmult is None:
+        print("Warning: HSmult was not provided")
+        print("This should be an appropriate high-spin multiplicity of the metal ion in the DFT-calculation, serves purpose of relaxing d-orbitals for aiding CASSCF convergence")
+        HSmult = ash.functions.functions_elstructure.max_spin_multiplicity_TM(delectrons)
+
+    print("initbasis:", initbasis)
+    print("initbasis:", initbasis)
+    print("finalbasis:",finalbasis)
+    print("Step1 functional:", functional)
+    print("NEVPT2:", NEVPT2)
+    print("gtensor:", gtensor)
+    if NEVPT2:
+        nevpt2keyword="nevpt2"
+    else:
+        nevpt2keyword=""
+    if gtensor:
+        relblock=""" rel\n  dosoc true\n  gtensor true\n end"""
+    else:
+        relblock=""
+
+    if extrakeywords is None:
+        extrakeywords=" "
+    print("Extra keywords: ", extrakeywords)
+
+    # Getting d-electron state information
+    mults, state_counts = ash.functions.functions_elstructure.d_electron_states(delectrons)
+
+    multiline, rootsline = ",".join(map(str, mults)), ",".join(map(str, state_counts))
+
+    theory1 = ORCATheory(orcasimpleinput=f"! {functional} {initbasis} UNO tightscf {extrakeywords}", 
+                        numcores=numcores, filename="dft_qro")
+    orcablocks=f"""%casscf
+nel {delectrons}
+norb {5}
+mult {multiline}
+nroots {rootsline}
+actorbs dorbs
+{relblock}
+end"""
+    theory2 = ORCATheory(orcasimpleinput=f"! CASSCF {initbasis} RIJK def2/JK tightscf avas(valence-d)", orcablocks=orcablocks, numcores=numcores, filename="cas1",
+                        moreadfile=f"{theory1.filename}.qro")
+    theory3 = ORCATheory(orcasimpleinput=f"! CASSCF {finalbasis} RIJK def2/JK tightscf {nevpt2keyword}", orcablocks=orcablocks, numcores=numcores, filename="cas2",
+                        moreadfile=f"{theory2.filename}.gbw")
+    # 1. DFT-QRO prep on HS mult
+    print()
+    print("--------------------------------------------------------")
+    print("Now running Step 1. Initial-basis DFT-QRO calculation")
+    print("--------------------------------------------------------")
+    Singlepoint(theory=theory1, fragment=fragment, charge=charge, mult=HSmult)
+
+    # 2. CASSCF AILFT
+    print()
+    print("--------------------------------------------------------")
+    print("Now running Step 2. Initial-basis CASSCF calculation")
+    print("--------------------------------------------------------")
+    try:
+        Singlepoint(theory=theory2, fragment=fragment, charge=charge, mult=finalmult)
+    except:
+        print("\nWarning: Problem converging initial-basis CASSCF")
+        print("Checking if we have non-d intruder orbital")
+        AILFT_d_errors = pygrep2("Orbitals Entering AILFT D-Case have a problem!", theory2.filename+'.out', errors="ignore")
+        if len(AILFT_d_errors) > 0:
+            print("Active space is dirty. Will try to converge again.")
+            print("Restarting from last orbitals instead of DFT-QROs but repeating AVAS TM-d guess")
+            theory2.moreadfile=None
+            Singlepoint(theory=theory2, fragment=fragment, charge=charge, mult=finalmult)
+
+    # 3. CASSCF AILFT with TZ. Also NEVPT2 if requested
+    print("--------------------------------------------------------")
+    print("Now running Step 3. Final-basis CASSCF calculation")
+    print("--------------------------------------------------------")
+    Singlepoint(theory=theory3, fragment=fragment, charge=charge, mult=finalmult)
+
+    # RESULTS
+
+    # G-tensor if requrested
+    if gtensor:
+        gtensors = grab_gtensor_qdpt2(theory3.filename+".out")
+        print(f"{label} CASSCF g-tensor:", gtensors[0])
+        if len(gtensors) == 2:
+            print(f"{label} NEVPT2 g-tensor:", gtensors[1])
+    
+    # Grab AILFT and print to stdout
+    final = grab_ailft(theory3.filename+".out")
+    cas_AILFT=final[0]
+
+    print(f"AILFT (CASSCF) levels {label}:")
+    for dl, e in zip(cas_AILFT[0],cas_AILFT[1]):
+        print(f"{dl} : {e}  eV")
+    if NEVPT2:
+        nev_AILFT=final[1]
+        print(f"AILFT (NEVPT2) levels {label}:")
+        for dl, e in zip(nev_AILFT[0],nev_AILFT[1]):
+            print(f"{dl} : {e}  eV")
+
+    # Plot AILFT
+    print("Now plotting (will fail if matplotlib is not available)")
+    print(f"Plotting AILFT diagram for CASSCF")
+    plot_LFT_energy_diagram([(ii,jj) for ii,jj in zip(cas_AILFT[0],cas_AILFT[1])], 
+                            title="CASSCF LF energy diagram", output="AILFT_CASSCF.png")
+    if NEVPT2:
+        print(f"Plotting AILFT diagram for NEVPT2")
+        plot_LFT_energy_diagram([(ii,jj) for ii,jj in zip(nev_AILFT[0],nev_AILFT[1])], 
+                                title="NEVPT2 LF energy diagram", output="AILFT_NEVPT2.png")
+    print("All done with ORCA_TM_AUTOCAS!")
+
+# Grab 1 or more EPR g-tensors from ORCA CAS QDPT2 calculation
+def grab_gtensor_qdpt2(outfile):
+    grab=False
+    grab2=False
+    gtensors=[]
+    with open(outfile) as f:
+        for line in f:
+            if grab and grab2:
+                gtensor = [float(line.split()[0]),float(line.split()[1]),float(line.split()[2])]
+                gtensors.append(gtensor)
+                grab=False; grab2=False
+            if 'ELECTRONIC G-MATRIX FROM EFFECTIVE HAMILTONIAN' in line:
+                grab=True
+            if grab and 'g-factors:' in line:
+                grab2=True
+    return gtensors
+
+
+# Grab AILFT 1-electron levels
+def grab_ailft(outfile):
+    grab=False
+    labels=[]
+    energies=[]
+    dorbdict={0:'dz2',1:'dxz',2:'dyz',3:'dx2-y2',4:'dxy'}
+    final=[]
+    with open(outfile) as f:
+        for line in f:
+            if grab:
+                if 'Ligand field orbitals were stored' in line:
+                    grab=False
+                    final.append((labels,energies))
+                    labels=[]
+                    energies=[]
+                    continue
+                else:
+                    # Energy (eV)
+                    energies.append(float(line.split()[1]))
+                    # Grabbing eigenfunctions
+                    vals = line.split()[3:]
+                    vals = [float(i) for i in vals]
+                    # Getting index of orb with largest value
+                    absmaxval = max(range(len(vals)), key=lambda i: abs(vals[i]))
+                    label = dorbdict[absmaxval]
+                    labels.append(label)
+            if 'Orbital    Energy (eV)  Energy(cm-1)      dz2        dxz        dyz        dx2-y2     dxy' in line:
+                grab=True
+    return final
+
+# Plot the 1-electron ligand-field levels
+def plot_LFT_energy_diagram(
+    levels: list[tuple[str, float]],
+    unit: str = "eV",
+    title: str = "Ligand-Field Energy Diagram",
+    output: str | None = None,
+) -> None:
+
+    import matplotlib.pyplot as plt
+    if not levels:
+        raise ValueError("No energy levels found in input file.")
+
+    # Sort by energy so degenerate/close levels are easy to stagger
+    sorted_levels = sorted(levels, key=lambda item: item[1])
+
+    fig, ax = plt.subplots(figsize=(6, 6))
+
+    bar_width = 0.45
+    x_center = 0.0
+    tol = max(0.05, 0.03 * (sorted_levels[-1][1] - sorted_levels[0][1] or 1.0))
+
+    # Group nearly degenerate levels into columns so bars don't overlap horizontally
+    groups: list[list[tuple[str, float]]] = []
+    for item in sorted_levels:
+        if groups and abs(item[1] - groups[-1][-1][1]) <= tol:
+            groups[-1].append(item)
+        else:
+            groups.append([item])
+
+    for group in groups:
+        n = len(group)
+        offsets = [
+            (i - (n - 1) / 2.0) * (bar_width + 0.08) for i in range(n)
+        ]
+        for (label, energy), dx in zip(group, offsets):
+            x0 = x_center + dx - bar_width / 2.0
+            x1 = x_center + dx + bar_width / 2.0
+            ax.hlines(y=energy, xmin=x0, xmax=x1, linewidth=3.0, color="#1f4e79")
+
+            # Put labels on the right for the rightmost bar, left for others
+            if dx >= 0:
+                ax.text(
+                    x1 + 0.06,
+                    energy,
+                    f"{label} ({energy:g})",
+                    va="center",
+                    ha="left",
+                    fontsize=10,
+                )
+            else:
+                ax.text(
+                    x0 - 0.06,
+                    energy,
+                    f"{label} ({energy:g})",
+                    va="center",
+                    ha="right",
+                    fontsize=10,
+                )
+
+    ax.set_ylabel(f"Energy ({unit})", fontsize=11)
+    ax.set_title(title, fontsize=12, pad=12)
+    ax.set_xticks([])
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["bottom"].set_visible(False)
+
+    # Pad x-limits so side annotations aren't clipped
+    max_span = max(
+        (bar_width + 0.08) * (len(g) - 1) / 2.0 + bar_width / 2.0 for g in groups
+    )
+    ax.set_xlim(-max_span - 1.1, max_span + 1.1)
+
+    y_min = min(e for _, e in levels)
+    y_max = max(e for _, e in levels)
+    pad = max(0.25, 0.12 * (y_max - y_min or 1.0))
+    ax.set_ylim(y_min - pad, y_max + pad)
+
+    plt.tight_layout()
+    if output:
+        plt.savefig(output, dpi=300)
+        print("Saved figure:", output)
+    #plt.show()
