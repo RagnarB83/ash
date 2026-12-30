@@ -2299,7 +2299,10 @@ class PySCFTheory:
         #DIIS
         self.set_diis()
 
+    def set_soscf(self):
         #SOSCF/Newton
+        #NOTE: Needs to be the last change to the mf object. The SOSCF solver uses the mf object it was created from,
+        #so pointcharges or solvation added afterwards would be missing from the SCF
         if self.soscf is True:
             if self.printlevel >1:
                 print("SOSCF is True. Turning on in meanfield object")
@@ -2959,6 +2962,10 @@ class PySCFTheory:
         #EMBEDDING OPTIONS
         ##############################
         self.set_embedding_options(PC=PC,MM_coords=current_MM_coords, MMcharges=MMcharges)
+        ##############################
+        #SOSCF (has to come last)
+        ##############################
+        self.set_soscf()
         if self.printlevel >1:
             print_time_rel(module_init_time, modulename='pySCF prepare', moduleindex=2)
 
