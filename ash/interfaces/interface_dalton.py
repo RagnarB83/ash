@@ -149,7 +149,11 @@ class DaltonTheory (QMTheory):
         print("daltondir:", self.daltondir)
         if self.basis_dir is None:
             print("No Dalton basis_dir provided. Attempting to set BASDIR via daltondir:")
-            os.environ['BASDIR'] = self.daltondir+"/../basis"
+            # Installed Dalton keeps basis/ next to dalton.x, the source tree one level up
+            if os.path.isdir(self.daltondir+"/basis"):
+                os.environ['BASDIR'] = self.daltondir+"/basis"
+            else:
+                os.environ['BASDIR'] = self.daltondir+"/../basis"
             print("BASDIR:", os.environ['BASDIR'])
         else:
             print("Using basis_dir:", self.basis_dir)
@@ -161,16 +165,22 @@ class DaltonTheory (QMTheory):
             run_dalton_serial(self.daltondir,self.filename)
 
         #Grab final energy
-        #TODO: Support more than DFT energies
-        #ALSO: Grab excitation energies etc
-        with open(self.filename+'.out') as outfile:
+        #TODO: Grab excitation energies etc
+        # dalton.x writes its output to DALTON.OUT (only a few lines go to stdout),
+        # while the dalton script used for LoProp writes <filename>.out
+        if self.loprop:
+            outputfile = self.filename+'.out'
+        else:
+            outputfile = "DALTON.OUT"
+        self.energy=0.0
+        with open(outputfile) as outfile:
             for line in outfile:
-                if 'Final DFT energy:' in line:
+                if 'Final DFT energy:' in line or 'Final HF energy:' in line:
                     self.energy=float(line.split()[-1])
 
 
         if self.energy==0.0:
-            print("Problem. Energy not found in output:", self.filename+'.out')
+            print("Problem. Energy not found in output:", outputfile)
             ashexit()
         if Grad:
             print("no grad yet")
