@@ -2050,8 +2050,9 @@ def diagonalize_DM_AO(D, S):
     natocc = np.flip(w)
     #print("NOs before flip:", v)
     natorb = np.flip(v, axis=1)
-    print("Natural orbital coefficients:", natorb)
-    print("Natural occupations:", natocc)
+    #print("Natural orbital coefficients:", natorb)
+    print("Done. Natural occupations:", natocc)
+    print()
     return natorb, natocc
 
 #Diagonalize density matrix in MO basis
@@ -3161,3 +3162,44 @@ def localized_orbital_analysis(theory=None, fragment=None,
             print(f"Now plotting beta MO {MONUMBER}")
             run_orca_plot("orca.loc", "mo", gridvalue=gridval, mo_operator=1, mo_number=MONUMBER)
             os.rename(f"orca.mo{MONUMBER}b.cube", f"orcaloccalc_beta_mo{MONUMBER}.cube") #Renaming cube file
+
+# Get d-electron states and multiplicities for given d-electron number
+def d_electron_states(n_electrons: int):
+    """Return (multiplicities, state_counts) for d^n ligand-field / term states."""
+    from math import comb
+    if not (0 <= n_electrons <= 10):
+        raise ValueError("n_electrons must be between 0 and 10")
+
+    # Max 2*S values (from highest spin down to lowest)
+    max_two_s = min(n_electrons, 20 - n_electrons)
+    two_s_values = list(range(max_two_s, -1, -2))
+
+    # Microstates with M_S = S (n_alpha - n_beta = 2*S, n_alpha + n_beta = n)
+    counts_by_two_s = {}
+    for two_s in two_s_values:
+        n_alpha = (n_electrons + two_s) // 2
+        n_beta = n_electrons - n_alpha
+        counts_by_two_s[two_s] = comb(5, n_alpha) * comb(5, n_beta)
+
+    multiplicities = []
+    state_counts = []
+    prev_total = 0
+
+    for two_s in two_s_values:
+        # Subtract higher-spin components that also contribute to this M_S
+        n_states = counts_by_two_s[two_s] - prev_total
+        prev_total = counts_by_two_s[two_s]
+        if n_states > 0:
+            multiplicities.append(two_s + 1)
+            state_counts.append(n_states)
+
+    return multiplicities, state_counts
+
+# Simple function to get the max spin multiplicity for an open d-shell
+def max_spin_multiplicity_TM(n_electrons: int) -> int:
+    """Return the highest spin multiplicity (2*S + 1) for d^n electrons."""
+    if not (0 <= n_electrons <= 10):
+        raise ValueError("n_electrons must be between 0 and 10")
+
+    unpaired = min(n_electrons, 10 - n_electrons)
+    return unpaired + 1

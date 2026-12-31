@@ -30,7 +30,7 @@ for i,frag in enumerate(frags):
     os.rename("orca.out", f"orcaloccalc{j}.out") #Renaming output file
 
     # Grab MO-numbers
-    MONUMBERS_alpha, MONUMBERS_beta = orblocfind("orcaloccalc1.out", atomindices=ATOMS)
+    MONUMBERS_alpha, MONUMBERS_beta = orblocfind(f"orcaloccalc{j}.out", atomindex_strings=ATOMS)
 
     #Create cubefiles for selected MO-numbers
     for MONUMBER in MONUMBERS_alpha:

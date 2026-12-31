@@ -112,7 +112,7 @@ class SparrowTheory:
         structure.elements = [self.su.ElementType(elematomnumbers[q.lower()]) for q in qm_elems]
         structure.positions = np.ascontiguousarray(coordinates * ang2bohr)
         #Manager
-        manager = self.su.core.ModuleManager()
+        manager = self.su.core.ModuleManager.get_instance()
         #Creating Calculator
         self.calculator = manager.get('calculator', self.method)
         self.calculator.structure = structure

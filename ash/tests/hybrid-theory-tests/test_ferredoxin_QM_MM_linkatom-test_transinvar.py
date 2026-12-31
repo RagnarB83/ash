@@ -77,8 +77,11 @@ def test_qm_mm_mech_linkatom_loop():
         result = Singlepoint(theory=theory, fragment=frag, Grad=True, charge=-2, mult=11)
         transvar_check(result.gradient, label=label, tolerance=grad_tolerance)
 
-test_qm_mm_mech_linkatom_default()
-test_qm_mm_elstat_linkatom_default()
-test_qm_mm_elstat_chargeshift_linkatom_loop()
-test_qm_mm_elstat_RCD_linkatom_loop()
-test_qm_mm_mech_linkatom_loop()
+# Only run as a script. Without this guard pytest executes every
+# calculation at import/collection time.
+if __name__ == "__main__":
+    test_qm_mm_mech_linkatom_default()
+    test_qm_mm_elstat_linkatom_default()
+    test_qm_mm_elstat_chargeshift_linkatom_loop()
+    test_qm_mm_elstat_RCD_linkatom_loop()
+    test_qm_mm_mech_linkatom_loop()

@@ -107,6 +107,27 @@ class NumGradclass:
                         negval = dispdict[(atindex,u,'-')]
                     grad_component=(posval - negval)/(2*displacement_bohr)
                     gradient[atindex,u] = grad_component
+
+        # 4-point
+        elif self.npoint == 4:
+            for atindex in range(0,numatoms):
+                # Looping over x,yz
+                for u in [0,1,2]:
+                    # Pos and neg directions
+                    if self.runmode == "parallel":
+                        #'0_0_+'
+                        pos2val = dispdict[f"{atindex}_{u}_++"]
+                        posval = dispdict[f"{atindex}_{u}_+"]
+                        negval = dispdict[f"{atindex}_{u}_-"]
+                        neg2val = dispdict[f"{atindex}_{u}_--"]
+                    else:
+                        pos2val = dispdict[(atindex,u,'++')]
+                        posval = dispdict[(atindex,u,'+')]
+                        negval = dispdict[(atindex,u,'-')]
+                        neg2val = dispdict[(atindex,u,'--')]
+                    grad_component=(-pos2val + 8*posval - 8*negval +neg2val)/(12*displacement_bohr)
+                    gradient[atindex,u] = grad_component
+
         # 1-point 
         elif self.npoint == 1:
             for atindex in range(0,numatoms):
@@ -227,6 +248,24 @@ def creating_displaced_geos(current_coords,elems,displacement,npoint, charge, mu
                 y = current_coords.copy()
                 list_of_displaced_geos.append(y)
                 list_of_displacements.append((atom_index, coord_index, '-'))
+
+            elif npoint == 4:
+                #Displacing in ++ direction
+                current_coords[atom_index,coord_index]=val+2*displacement
+                y = current_coords.copy()
+                list_of_displaced_geos.append(y)
+                list_of_displacements.append((atom_index, coord_index, '++'))
+                #Displacing in - direction
+                current_coords[atom_index,coord_index]=val-displacement
+                y = current_coords.copy()
+                list_of_displaced_geos.append(y)
+                list_of_displacements.append((atom_index, coord_index, '-'))
+                #Displacing in -- direction
+                current_coords[atom_index,coord_index]=val-2*displacement
+                y = current_coords.copy()
+                list_of_displaced_geos.append(y)
+                list_of_displacements.append((atom_index, coord_index, '--'))
+
             #Displacing back
             current_coords[atom_index, coord_index] = val
 

@@ -285,7 +285,7 @@ class xTBTheory:
     def cleanup_temp(self):
         if self.printlevel >= 2:
             print("Cleaning up old xTB temp files")
-        files=['xtbrestart','molden.input','wbo','xtbinput','pcharge','xtbtopo.mol']
+        files=['xtbrestart','molden.input','wbo','xtbinput','pcharge','pcgrad','xtbtopo.mol']
 
         for file in files:
             try:
@@ -1108,8 +1108,17 @@ def xtbpcgradientgrab(numatoms, file="pcgrad"):
     if len(values) == 3*numatoms:
         return np.array(values, dtype=float).reshape(numatoms, 3)
     # Otherwise (extra columns or fewer lines) read the first 3 columns line by line
+    lines = text.splitlines()
+    # A file holding more rows than point charges is not a format variation: it is a
+    # leftover pcgrad from an earlier calculation with a different number of point
+    # charges. Reading it would give a gradient silently belonging to another system.
+    if len(lines) > numatoms:
+        raise ValueError(
+            f"{file} contains {len(lines)} rows but {numatoms} point charges were used. "
+            f"This usually means a stale {file} from a previous calculation was left in "
+            f"the work directory. Remove it and rerun.")
     gradient = np.zeros((numatoms, 3))
-    for count,line in enumerate(text.splitlines()):
+    for count,line in enumerate(lines):
         val_x, val_y, val_z = line.split()[:3]
         gradient[count] = [float(val_x), float(val_y), float(val_z)]
     return gradient
@@ -1375,3 +1384,167 @@ class tbliteTheory(Theory):
         else:
             print_time_rel(module_init_time, modulename='tblite run', moduleindex=2, currprintlevel=self.printlevel, currthreshold=1)
             return self.energy
+
+
+# STANDALONE GFNFF (https://github.com/pprcht/gfnff/tree/master)
+
+class GFNFFTheory:
+    def __init__(self, printlevel=2, label="GFNFF", numcores=1, gfnff_printlevel=0,
+                 reinit_every_step=False, periodic=False, 
+                 periodic_cell_dimensions=None, periodic_cell_vectors=None):
+        """
+        reinit_every_step : rebuild GFN-FF topology at every call (default False).
+            GFN-FF derives its topology from the first geometry, so for a fixed-topology
+            run (opt, MD, scans without bond breaking) keep this False. Set True if
+            connectivity changes along the job.
+
+        """
+        try:
+            from gfnff import GFNFFCalculator
+        except ImportError:
+            print("Error: gfnff not found. Install with: pip install gfnff")
+            ashexit()
+        self._GFNFFCalculator = GFNFFCalculator
+
+        self.theorynamelabel = "GFNFF"
+        self.theorytype = "QM"
+        self.analytic_hessian = True
+        self.label = label
+        self.printlevel = printlevel
+        self.numcores = numcores
+        self.gfnff_printlevel = gfnff_printlevel
+        self.reinit_every_step = reinit_every_step
+
+        self.periodic=periodic
+        self.periodic_cell_dimensions=periodic_cell_dimensions
+        self.periodic_cell_vectors=periodic_cell_vectors
+
+        if self.periodic is True:
+            print("Periodic boundary conditions enabled. Will pass periodicity information to GFN-FF")
+            # What information to use
+            if periodic_cell_dimensions is None and periodic_cell_vectors is None:
+                print("Error: If periodic is True, either periodic_cell_dimensions or periodic_cell_vectors need to be set")
+                print("periodic_cell_dimensions: (a,b,c,alpha,beta,gamma) in units of Å and °")
+                print("periodic_cell_vectors: 3x3 array in units of Å")
+                ashexit()
+            elif periodic_cell_dimensions is not None and periodic_cell_vectors is not None:
+                print("Error: periodic_cell_dimensions and periodic_cell_vectors can not both be set")
+                ashexit()
+            elif periodic_cell_dimensions is not None:
+                print("periodic_cell_dimensions:", periodic_cell_dimensions)
+                # Convert to cell vectors
+                self.periodic_cell_vectors = cell_params_to_vectors(periodic_cell_dimensions)
+            elif periodic_cell_vectors is not None:
+                self.periodic_cell_dimensions = cell_vectors_to_params(periodic_cell_vectors)
+
+        self.calc = None
+        self._numbers = None
+        self._charge = None
+        self.energy = None
+        self.gradient = None
+        self.partial_charges = None
+
+    def set_numcores(self, numcores):
+        # GFN-FF uses OpenMP; set via OMP_NUM_THREADS before the library is loaded
+        self.numcores = numcores
+
+    def cleanup(self):
+        if self.calc is not None:
+            try:
+                self.calc.deallocate()
+            except Exception:
+                pass
+            self.calc = None
+
+    def _init_calc(self, numbers, pos_bohr, charge, lattice_bohr=None):
+        self.cleanup()
+        pbc_kwargs = {}
+        if lattice_bohr is not None:
+            pbc_kwargs = dict(lattice=lattice_bohr, npbc=3)
+        self.calc = self._GFNFFCalculator(numbers, pos_bohr, charge=charge,
+                                          printlevel=self.gfnff_printlevel)
+        self._numbers = numbers.copy()
+        self._charge = charge
+        self._periodic = lattice_bohr is not None
+
+    def _prep(self, current_coords, elems, charge):
+        if charge is None:
+            print("Error: GFNFFTheory requires a charge (pass charge= to the job)")
+            ashexit()
+        numbers = elemstonuccharges(elems)
+        pos_bohr = np.ascontiguousarray(np.asarray(current_coords, dtype=np.float64)
+                                        * ash.constants.ang2bohr)
+        return numbers, pos_bohr
+
+    @staticmethod
+    def _cell_from_dimensions(dims):
+        """[a,b,c,alpha,beta,gamma] (Angstrom, degrees) -> 3x3 row-vector matrix
+        (a along x, b in the xy-plane, standard crystallographic convention)."""
+        a, b, c, al, be, ga = [float(x) for x in dims]
+        al, be, ga = np.radians([al, be, ga])
+        cx = c * np.cos(be)
+        cy = c * (np.cos(al) - np.cos(be) * np.cos(ga)) / np.sin(ga)
+        cz = np.sqrt(max(c * c - cx * cx - cy * cy, 0.0))
+        return np.array([[a, 0.0, 0.0],
+                         [b * np.cos(ga), b * np.sin(ga), 0.0],
+                         [cx, cy, cz]])
+
+    def _get_lattice_bohr(self, periodic, periodic_cell_vectors, periodic_cell_dimensions):
+        if not periodic:
+            return None
+        if periodic_cell_vectors is not None:
+            cell = np.asarray(periodic_cell_vectors, dtype=np.float64).reshape(3, 3)
+        elif periodic_cell_dimensions is not None:
+            cell = self._cell_from_dimensions(periodic_cell_dimensions)
+        else:
+            print("Error: periodic=True but neither periodic_cell_vectors nor "
+                  "periodic_cell_dimensions was provided")
+            ashexit()
+        return np.ascontiguousarray(cell * ash.constants.ang2bohr)
+
+    def run(self, current_coords=None, current_MM_coords=None, MMcharges=None, qm_elems=None,
+            elems=None, Grad=False, PC=False, numcores=None, restart=False, label=None,
+            charge=None, mult=None):
+        module_init_time = time.time()
+        if PC:
+            print("Error: GFNFFTheory does not support point charges (PC=True)")
+            ashexit()
+        if numcores is not None:
+            self.numcores = numcores
+        if qm_elems is None:
+            qm_elems = elems
+        if mult not in (None, 1):
+            print("Warning: GFN-FF is a force field with no spin state; mult is ignored")
+
+        numbers, pos_bohr = self._prep(current_coords, qm_elems, charge)
+        lattice_bohr = self._get_lattice_bohr(self.periodic, self.periodic_cell_vectors,
+                                                    self.periodic_cell_dimensions)
+        # (Re)build topology if needed
+        needs_init = (self.calc is None or self.reinit_every_step
+                      or charge != self._charge
+                      or len(numbers) != len(self._numbers)
+                      or not np.array_equal(numbers, self._numbers))
+        if needs_init:
+            self._init_calc(numbers, pos_bohr, charge)
+
+        energy, gradient, sigma = self.calc.singlepoint(numbers, pos_bohr, lattice=lattice_bohr)
+        self.energy = float(energy)
+        self.gradient = np.asarray(gradient, dtype=np.float64).reshape(len(numbers), 3)
+        self.stress = np.asarray(sigma, dtype=np.float64)  # Hartree, zero if non-periodic
+        self.partial_charges = np.asarray(self.calc.charges())
+        print("Partial_charges:", self.partial_charges)
+        if self.printlevel >= 2:
+            print(f"{self.theorynamelabel} energy: {self.energy:.10f} Eh")
+        print_time_rel(module_init_time, modulename=f"{self.theorynamelabel} run", moduleindex=2)
+
+        if Grad:
+            return self.energy, self.gradient
+        return self.energy
+
+    def get_hessian(self, current_coords, elems, charge=0):
+        """Analytic Hessian (3N x 3N, Eh/Bohr^2). Non-periodic only."""
+        numbers, pos_bohr = self._prep(current_coords, elems, charge)
+        if self.calc is None or charge != self._charge or not np.array_equal(numbers, self._numbers):
+            self._init_calc(numbers, pos_bohr, charge)
+        hessian, _energy, _gradient = self.calc.hessian(numbers, pos_bohr)
+        return np.asarray(hessian)
