@@ -775,7 +775,7 @@ def Reaction_Highlevel_Analysis(reaction=None, numcores=1, memory=7000, plot=Tru
             CCSDT_cc_bases_proj.energy_dict[label]=energies
 
             #Store reaction energy in dict
-            reaction_energy, unused = ReactionEnergy(stoichiometry=stoichiometry, list_of_energies=energies, unit='kcal/mol', label=reactionlabel, silent=False)
+            reaction_energy, unused = ReactionEnergy(stoichiometry=stoichiometry, list_of_energies=energies, unit=energy_unit, label=reactionlabel, silent=False)
             CCSDT_cc_bases_proj.reaction_energy_dict[label]=reaction_energy
             CCSDT_cc_bases_proj.reaction_energy_list.append(reaction_energy)
 
@@ -811,7 +811,7 @@ def Reaction_Highlevel_Analysis(reaction=None, numcores=1, memory=7000, plot=Tru
             cc = ORCA_CC_CBS_Theory(elements=elements_involved, cardinals = [cardinal], basisfamily="aug-cc", DLPNO=DLPNO, numcores=numcores, memory=memory)
             #Single-point calcs on all fragments
             result_augcc_basis=ash.Singlepoint_fragments(fragments=specieslist, theory=cc)
-            energies = result_cc_basis.energies
+            energies = result_augcc_basis.energies
             for species,e in zip(specieslist,energies):
                 CCSDT_aug_cc_bases_proj.species_energies_dict[species.label].append(e)
 
