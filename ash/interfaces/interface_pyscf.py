@@ -2504,6 +2504,9 @@ class PySCFTheory:
         import pyscf
         #QM/MM electrostatic embedding
         if PC is True:
+            #Only one embedding option is applied below, so solvation or pe would be silently ignored
+            if self.solvation is not None or self.pe is True:
+                ashexit(errormessage="PySCFTheory: solvation or pe can not be combined with pointcharges (QM/MM). Remove the solvation/pe option.")
             import pyscf.qmmm
             # QM/MM pointcharge embedding
             #TODO: Gaussian blur option
