@@ -2213,6 +2213,21 @@ def grabatomcharges_ORCA(chargemodel,outputfile):
     return charges
 
 
+#Grab the menu numbers of orca_plot. They depend on the ORCA version (e.g. 5/11/12 in ORCA 6, 6/12/13 in ORCA 7)
+def get_orca_plot_menu(menutext):
+    menu={'format':5, 'generate':11, 'exit':12}
+    for line in menutext.splitlines():
+        number,_,text = line.partition(' - ')
+        if number.strip().isdigit() is False:
+            continue
+        if 'output file format' in text:
+            menu['format']=int(number)
+        elif 'Generate the plot' in text:
+            menu['generate']=int(number)
+        elif 'exit this program' in text:
+            menu['exit']=int(number)
+    return menu
+
 # Wrapper around interactive orca_plot
 # Todo: add TDDFT difference density, natural orbitals, MDCI spin density?
 def run_orca_plot(filename, option, orcadir=None, gridvalue=40, specify_density=False,
@@ -2245,23 +2260,29 @@ def run_orca_plot(filename, option, orcadir=None, gridvalue=40, specify_density=
         plottype = 1
     else:
         plottype = 1
+    #Running orca_plot once to get the menu. 13 exits in ORCA 7, 12 in older versions
+    p = sp.run([orcadir + '/orca_plot', filename, '-i'], stdout=sp.PIPE, input='13\n12\n', encoding='utf-8', errors='replace')
+    menu = get_orca_plot_menu(p.stdout)
+    #orca_plot never stops if it runs out of input, so we exit more than once in case a question was skipped
+    start=f"{menu['format']}\n7\n4\n{gridvalue}\n"
+    end=f"{menu['generate']}\n{menu['exit']}\n{menu['exit']}\n{menu['exit']}\n"
     if option=='density' or option=='spindensity':
         print("Plotting density")
         if specify_density is True:
             print("specify_density: True. Picking density filename:", densityfilename)
             #Choosing e.g. MRCI density
             p = sp.run([orcadir + '/orca_plot', filename, '-i'], stdout=sp.PIPE,
-                input=f'5\n7\n4\n{gridvalue}\n1\n{plottype}\nn\n{densityfilename}\n11\n12\n\n', encoding='ascii')
+                input=f'{start}1\n{plottype}\nn\n{densityfilename}\n{end}', encoding='ascii')
         else:
             p = sp.run([orcadir + '/orca_plot', filename, '-i'], stdout=sp.PIPE,
-                       input=f'5\n7\n4\n{gridvalue}\n1\n{plottype}\ny\n11\n12\n\n', encoding='ascii')
+                       input=f'{start}1\n{plottype}\ny\n{end}', encoding='ascii')
     elif option=='mo':
         p = sp.run([orcadir + '/orca_plot', filename, '-i'], stdout=sp.PIPE,
-                       input=f'5\n7\n4\n{gridvalue}\n3\n{mo_operator}\n2\n{mo_number}\n11\n12\n\n', encoding='ascii')
+                       input=f'{start}3\n{mo_operator}\n2\n{mo_number}\n{end}', encoding='ascii')
     #If plotting CIS/TDDFT density then we tell orca_plot explicity.
     elif option == 'cisdensity' or option == 'cisspindensity':
         p = sp.run([orcadir + '/orca_plot', filename, '-i'], stdout=sp.PIPE,
-                       input=f'5\n7\n4\n{gridvalue}\n1\n{plottype}\nn\n{densityfilename}\n11\n12\n\n', encoding='ascii')
+                       input=f'{start}1\n{plottype}\nn\n{densityfilename}\n{end}', encoding='ascii')
 
     #print(p.returncode)
 
