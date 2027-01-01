@@ -15,7 +15,7 @@ pytestmark = pytest.mark.skipif(shutil.which("xtb") is None,
 BOHR_PER_ANGSTROM = 1.8897261254578281
 
 
-def build_drude_qmmm(fragment):
+def build_drude_qmmm(fragment, add_sites=None):
     """Build a small native OpenMM Drude system around an xTB water region."""
     openmm = pytest.importorskip("openmm")
     from openmm import unit
@@ -42,6 +42,8 @@ def build_drude_qmmm(fragment):
     drude_force.addParticle(4, 3, -1, -1, -1, -0.5, 0.001, 1.0, 1.0)
     drude_force.addParticle(5, 0, -1, -1, -1, -0.3, 0.001, 1.0, 1.0)
     mm.system.addForce(drude_force)
+    if add_sites is not None:
+        add_sites(mm)
     mm.getatomcharges()
 
     qm = xTBTheory(xtbmethod="GFN2", numcores=1, printlevel=0)
@@ -59,6 +61,35 @@ def make_fragment():
                        [0.24, 0.31, 0.0]])
     return Fragment(elems=["O", "H", "H", "C", "H", "H", "H"], coords=coords,
                     charge=0, mult=1, conncalc=False, printlevel=0)
+
+
+def test_drude_embedding_remaps_retained_screened_pairs(tmp_path, monkeypatch):
+    openmm = pytest.importorskip("openmm")
+    monkeypatch.chdir(tmp_path)
+    fragment = make_fragment()
+    fragment.coords[6] = [9.0, 0.0, 0.0]
+    fragment.add_coords(["C", "H"], [[6.0, 0.0, 0.0], [6.0, 0.02, 0.0]], conn=False)
+    mm = OpenMMTheory(dummysystem=True, fragment=fragment, autoconstraints=None,
+                      rigidwater=False, printlevel=0)
+    force = openmm.DrudeForce()
+    # Put the removed QM shell first so the surviving force indices both change.
+    force.addParticle(5, 0, -1, -1, -1, -0.3, 0.001, 1.0, 1.0)
+    force.addParticle(4, 3, -1, -1, -1, -0.5, 0.001, 1.0, 1.0)
+    force.addParticle(8, 7, -1, -1, -1, -0.5, 0.001, 1.0, 1.0)
+    force.addScreenedPair(0, 1, 1.1)
+    force.addScreenedPair(1, 2, 1.3)
+    mm.system.addForce(force)
+    mm.getatomcharges()
+
+    QMMMTheory(qm_theory=xTBTheory(xtbmethod="GFN2", printlevel=0),
+               mm_theory=mm, qmatoms=[0, 1, 2], fragment=fragment,
+               embedding="drude", printlevel=0)
+    replacement = next(f for f in mm.system.getForces() if isinstance(f, openmm.DrudeForce))
+    assert [replacement.getParticleParameters(i)[0] for i in range(replacement.getNumParticles())] == [4, 8]
+    assert replacement.getNumScreenedPairs() == 1
+    first, second, thole = replacement.getScreenedPairParameters(0)
+    assert (first, second) == (0, 1)
+    assert thole == pytest.approx(1.3)
 
 
 def test_drude_embedding_relaxes_mm_shell_and_matches_finite_difference(tmp_path, monkeypatch):
@@ -106,6 +137,45 @@ def test_drude_embedding_relaxes_mm_shell_and_matches_finite_difference(tmp_path
     assert result.gradient[0, 0] == pytest.approx(numeric, abs=1.0e-4)
     # Explicit-coordinate evaluations must not mutate their input array.
     assert fragment.coords[0, 0] == pytest.approx(0.0)
+
+
+def test_drude_embedding_moves_lone_pair_gradient_to_parents(tmp_path, monkeypatch):
+    """MM lone pair close to the QM region: the gradient of its parents must match finite differences."""
+    openmm = pytest.importorskip("openmm")
+    monkeypatch.chdir(tmp_path)
+    fragment = make_fragment()
+    fragment.add_coords(["O", "C", "C", "H"], [[0.0, -3.0, 0.0], [0.3, -4.2, 0.0],
+                        [1.6, -4.6, 0.2], [0.0, -2.7, 0.0]], conn=False)
+
+    def add_lone_pair(mm):
+        mm.nonbonded_force.setParticleParameters(7, 0.5, 0.0, 0.0)
+        mm.nonbonded_force.setParticleParameters(8, 0.1, 0.0, 0.0)
+        mm.nonbonded_force.setParticleParameters(9, -0.1, 0.0, 0.0)
+        mm.nonbonded_force.setParticleParameters(10, -0.5, 0.0, 0.0)
+        mm.system.setParticleMass(10, 0.0)
+        mm.system.setVirtualSite(10, openmm.LocalCoordinatesSite(
+            [7, 8, 9], [1.0, 0.0, 0.0], [-1.0, 1.0, 0.0], [0.0, -1.0, 1.0],
+            openmm.Vec3(-0.02, 0.03, 0.01)))
+        for i, j in ((7, 8), (7, 9), (8, 9), (7, 10), (8, 10), (9, 10)):
+            mm.nonbonded_force.addException(i, j, 0.0, 0.0, 0.0)
+
+    theory = build_drude_qmmm(fragment, add_sites=add_lone_pair)
+    result = Singlepoint(theory=theory, fragment=fragment, charge=0, mult=1,
+                         Grad=True, printlevel=0)
+    gradient = np.array(result.gradient)
+    assert np.all(gradient[10] == 0.0)
+    assert np.abs(theory.QM_PC_gradient[10]).max() > 1.0e-3
+
+    step = 1.0e-3
+    for atom, axis in ((7, 1), (8, 0), (9, 1)):
+        energies = []
+        for sign in (1.0, -1.0):
+            coords = fragment.coords.copy()
+            coords[atom, axis] += sign * step
+            energies.append(theory.run(current_coords=coords, elems=fragment.elems,
+                                       charge=0, mult=1, Grad=False))
+        numeric = (energies[0] - energies[1]) / (2.0 * step * BOHR_PER_ANGSTROM)
+        assert gradient[atom, axis] == pytest.approx(numeric, abs=2.0e-5)
 
 
 def test_drude_embedding_requires_openmm_drude_force(tmp_path, monkeypatch):

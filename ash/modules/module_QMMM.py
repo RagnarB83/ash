@@ -211,6 +211,8 @@ class QMMMTheory:
         self.drude_parent_by_shell = {}
         self.drude_spring_constants = []
         self.mm_point_site_indices = []
+        self.virtual_site_indices = []
+        self._virtual_site_context = None
         self.dipole_source_indices = []
         self.dipole_target_indices = []
         self.dipole_directions = []
@@ -944,15 +946,15 @@ class QMMMTheory:
             replacement.setName(force.getName())
             replacement.setForceGroup(force.getForceGroup())
             replacement.setUsesPeriodicBoundaryConditions(force.usesPeriodicBoundaryConditions())
-            kept_drudes = set()
-            for parameters in particles:
+            # Screened pairs refer to positions in the DrudeForce, not to particle indices
+            kept_drudes = {}
+            for drude_index, parameters in enumerate(particles):
                 if int(parameters[0]) not in excluded:
-                    replacement.addParticle(*parameters)
-                    kept_drudes.add(int(parameters[0]))
+                    kept_drudes[drude_index] = replacement.addParticle(*parameters)
             for pair_index in range(force.getNumScreenedPairs()):
                 p1, p2, thole = force.getScreenedPairParameters(pair_index)
-                if int(p1) in kept_drudes and int(p2) in kept_drudes:
-                    replacement.addScreenedPair(p1, p2, thole)
+                if p1 in kept_drudes and p2 in kept_drudes:
+                    replacement.addScreenedPair(kept_drudes[p1], kept_drudes[p2], thole)
 
             system.removeForce(force_index)
             if kept_drudes:
@@ -985,6 +987,7 @@ class QMMMTheory:
         virtual_site_indices = {index for index in range(system.getNumParticles())
                                 if system.isVirtualSite(index)}
         self.mm_point_site_indices = sorted(all_drude_sites.union(virtual_site_indices))
+        self.virtual_site_indices = sorted(virtual_site_indices)
         if not self.drude_particle_indices:
             raise ValueError("embedding='drude' found no Drude particles in the MM region")
 
@@ -1006,6 +1009,52 @@ class QMMMTheory:
             k /= min(aniso12, aniso34, 3.0 - aniso12 - aniso34)
         return k
 
+    def _create_virtual_site_context(self):
+        """OpenMM context that only knows the virtual sites and an external force on them."""
+        import copy
+        import openmm
+        system = copy.deepcopy(self.mm_theory.system)
+        for force_index in reversed(range(system.getNumForces())):
+            system.removeForce(force_index)
+        force = openmm.CustomExternalForce("gx*x+gy*y+gz*z")
+        for parameter in ("gx", "gy", "gz"):
+            force.addPerParticleParameter(parameter)
+        for index in self.virtual_site_indices:
+            force.addParticle(index, [0.0, 0.0, 0.0])
+        system.addForce(force)
+        self._virtual_site_force = force
+        self._virtual_site_context = openmm.Context(system, openmm.VerletIntegrator(0.001),
+                                                    openmm.Platform.getPlatformByName("Reference"))
+
+    def _place_virtual_sites(self, coords):
+        """Put the virtual sites (lone pairs) where their parent atoms define them. Coordinates in Angstrom."""
+        if not self.virtual_site_indices:
+            return
+        from openmm import unit
+        if self._virtual_site_context is None:
+            self._create_virtual_site_context()
+        self._virtual_site_context.setPositions(coords * 0.1)
+        self._virtual_site_context.computeVirtualSites()
+        positions = self._virtual_site_context.getState(getPositions=True).getPositions(asNumpy=True)
+        coords[self.virtual_site_indices] = positions.value_in_unit(unit.angstrom)[self.virtual_site_indices]
+
+    def _virtual_site_gradient_to_parents(self, coords, gradient):
+        """Move the QM point-charge gradient of the virtual sites to their parent atoms.
+
+        OpenMM has already done this for the MM gradient. OpenMM also does the
+        chain rule here, so that all types of virtual sites are supported.
+        """
+        if not self.virtual_site_indices:
+            return gradient
+        for i, index in enumerate(self.virtual_site_indices):
+            self._virtual_site_force.setParticleParameters(i, index, self.QM_PC_gradient[index])
+        self._virtual_site_force.updateParametersInContext(self._virtual_site_context)
+        self._virtual_site_context.setPositions(coords * 0.1)
+        forces = self._virtual_site_context.getState(getForces=True).getForces(asNumpy=True)
+        gradient = gradient - np.array(forces._value)
+        gradient[self.virtual_site_indices] = 0.0
+        return gradient
+
     def drude_scf_run(self, current_coords=None, elems=None, Grad=False, numcores=1,
                       label=None, charge=None, mult=None):
         """Relax MM Drude coordinates to self-consistency with the QM/MM energy.
@@ -1020,6 +1069,7 @@ class QMMMTheory:
         if current_coords is None:
             current_coords = self.fragment.coords
         current_coords = np.array(current_coords, dtype=float, copy=True)
+        self._place_virtual_sites(current_coords)
         drude_indices = np.asarray(self.drude_particle_indices, dtype=int)
         bohr_per_angstrom = 1.8897261254578281
 
@@ -1053,13 +1103,14 @@ class QMMMTheory:
         self._drude_scf_coords = drude_coords.copy()
         self.drude_scf_iterations = iteration
         self.drude_scf_residual = residual
-        final_gradient = gradient.copy()
+        final_gradient = self._virtual_site_gradient_to_parents(trial_coords, gradient)
         # These are minimized internal coordinates; report their stationary
         # gradient as zero to callers optimizing only the nuclear coordinates.
         final_gradient[drude_indices] = 0.0
         # Keep the optimized Drude coordinates available to the caller without
         # mutating nuclear coordinates supplied explicitly to run().
         self.fragment.coords[drude_indices] = self._drude_scf_coords / bohr_per_angstrom
+        self.fragment.coords[self.virtual_site_indices] = current_coords[self.virtual_site_indices]
         if Grad:
             return energy, final_gradient
         return energy
